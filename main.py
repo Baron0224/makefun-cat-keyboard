@@ -1,189 +1,306 @@
 #!/usr/bin/env python3
-"""Deny Everything: The Cat on the Keyboard - deterministic PIL entry.
+"""Deny Everything: The Cat on the Keyboard.
 
-Gag: an orange tabby caught sitting ON the keyboard denies everything -
-one paw shrugs "wasn't me", the other is planted on the keys, and its
-tail is secretly pressing the spacebar while gibberish fills the screen.
+Draws a big orange tabby caught sitting ON a keyboard, denying
+everything with a raised shrug paw while its other paw stays planted
+on a glowing key and its tail secretly holds the spacebar.
+Deterministic Pillow drawing; writes a 1024x1024 PNG.
 """
-import sys, os
+
+import os
+import sys
+
 from PIL import Image, ImageDraw, ImageFont
 
-W = H = 1024
-MONO_B = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
-SANS_B = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+OUT_W = 1024
+OUT_H = 1024
+S = 3  # supersampling factor for smooth edges
 
-def font(path, size):
-    try:
-        return ImageFont.truetype(path, size)
-    except Exception:
-        return ImageFont.load_default()
 
-def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "/output/entry.png"
-    img = Image.new("RGB", (W, H), (38, 28, 52))
-    d = ImageDraw.Draw(img, "RGBA")
+def _font(names, size):
+    for path in names:
+        try:
+            return ImageFont.truetype(path, size)
+        except Exception:
+            continue
+    return ImageFont.load_default()
 
-    # --- warm wall background + lamp glow ---
-    for y in range(H):
-        t = y / H
-        d.line([(0, y), (W, y)], fill=(int(58 + 40 * (1 - t)), int(38 + 22 * (1 - t)), int(72 - 18 * t)))
-    d.ellipse([-220, -220, 520, 420], fill=(255, 190, 90, 70))
-    d.ellipse([-120, -160, 380, 300], fill=(255, 210, 120, 60))
 
-    OUTLINE = (43, 24, 16)
-    ORANGE = (245, 145, 32)
-    ORANGE_D = (204, 102, 18)
-    CREAM = (255, 226, 170)
-    PINK = (255, 150, 150)
+MONO_BOLD = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+]
+SANS_BOLD = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+]
 
-    # --- monitor: gibberish fully visible ABOVE the cat's head ---
-    d.rounded_rectangle([62, 30, 962, 420], radius=28, fill=(18, 20, 28), outline=(8, 8, 12), width=6)
-    d.rounded_rectangle([88, 54, 936, 396], radius=16, fill=(10, 32, 38), outline=(40, 180, 170), width=4)
-    for i, c in enumerate([(255, 90, 90), (255, 200, 70), (90, 220, 120)]):
-        x = 118 + i * 34
-        d.ellipse([x, 72, x + 20, 92], fill=c)
-    f_gib = font(MONO_B, 64)
-    # three big lines, all above head top (~y258)
-    d.text((116, 102), "asdfjkl; qwerty", font=f_gib, fill=(140, 255, 190))
-    d.text((116, 172), "zxcvbnm asdfgh", font=f_gib, fill=(255, 240, 140))
-    # side fragments beside the head so the screen reads full
-    f_side = font(MONO_B, 52)
-    d.text((116, 316), "qwer", font=f_side, fill=(140, 220, 255))
-    d.text((760, 316), "jkl;", font=f_side, fill=(255, 170, 220))
-    d.rectangle([116, 372, 148, 388], fill=(140, 255, 190))
+# Palette: big shapes, high contrast, thumbnail-first.
+WALL = (74, 44, 62)
+WALL_DARK = (58, 34, 50)
+DESK = (96, 58, 28)
+DESK_DARK = (70, 40, 18)
+FRAME = (18, 20, 28)
+SCREEN = (10, 42, 46)
+SCREEN_EDGE = (38, 198, 190)
+MINT = (126, 255, 190)
+PALE_YELLOW = (255, 236, 150)
+SKY = (140, 205, 255)
+PINK_TXT = (255, 165, 205)
+KB_BASE = (40, 48, 70)
+KB_EDGE = (16, 20, 34)
+KEY = (233, 238, 247)
+KEY_SHADOW = (150, 160, 182)
+KEY_HOT = (255, 205, 62)
+KEY_HOT_EDGE = (196, 132, 10)
+INK = (32, 22, 30)
+ORANGE = (245, 148, 28)
+ORANGE_DARK = (198, 104, 8)
+ORANGE_LIGHT = (255, 170, 60)
+CREAM = (255, 227, 176)
+OUTLINE = (43, 20, 0)
+NOSE_PINK = (244, 114, 140)
+PAD_PINK = (255, 160, 165)
+EAR_PINK = (255, 150, 150)
+EYE_GREEN = (18, 154, 88)
+SWEAT = (96, 190, 255)
+SWEAT_EDGE = (30, 110, 190)
+SPARK = (255, 220, 80)
 
-    # --- desk ---
-    d.rectangle([0, 560, W, H], fill=(92, 58, 34))
-    d.rectangle([0, 560, W, 578], fill=(122, 78, 44))
 
-    # --- keyboard fills lower foreground ---
-    d.rounded_rectangle([28, 628, 996, 1000], radius=36, fill=(32, 34, 48), outline=(10, 10, 16), width=7)
-    d.rounded_rectangle([48, 648, 976, 982], radius=26, fill=(52, 56, 76))
-    key_fill = (225, 230, 240)
-    key_shadow = (150, 158, 178)
-    f_key = font(SANS_B, 34)
+def sc(v):
+    return int(round(v * S))
+
+
+def box(x0, y0, x1, y1):
+    return [sc(x0), sc(y0), sc(x1), sc(y1)]
+
+
+def draw_scene():
+    img = Image.new("RGB", (OUT_W * S, OUT_H * S), WALL)
+    d = ImageDraw.Draw(img)
+
+    # --- Room: wall + desk -------------------------------------------
+    d.rectangle([0, 0, OUT_W * S, sc(580)], fill=WALL)
+    d.rectangle([0, sc(580), OUT_W * S, OUT_H * S], fill=DESK)
+    d.rectangle([0, sc(572), OUT_W * S, sc(588)], fill=DESK_DARK)
+    # soft wall shapes for depth (flat, deterministic)
+    d.ellipse(box(-160, -180, 330, 250), fill=(92, 58, 66))
+    d.ellipse(box(820, 300, 1150, 560), fill=WALL_DARK)
+
+    # --- Monitor with gibberish --------------------------------------
+    d.rounded_rectangle(box(58, 38, 966, 434), radius=sc(34), fill=FRAME)
+    d.rounded_rectangle(box(86, 64, 938, 408), radius=sc(22), fill=SCREEN,
+                        outline=SCREEN_EDGE, width=sc(4))
+    for i, col in enumerate([(255, 92, 92), (255, 196, 86), (92, 220, 120)]):
+        cx = 126 + i * 46
+        d.ellipse(box(cx - 13, 86, cx + 13, 112), fill=col)
+
+    gib = _font(MONO_BOLD, sc(64))
+    gib_small = _font(MONO_BOLD, sc(54))
+    d.text((sc(114), sc(118)), "asdfjkl; qwerty", font=gib, fill=MINT)
+    d.text((sc(114), sc(190)), "zxcvbnm asdfgh", font=gib, fill=PALE_YELLOW)
+    d.text((sc(114), sc(316)), "qwer", font=gib_small, fill=SKY)
+    d.text((sc(768), sc(316)), "jkl;", font=gib_small, fill=PINK_TXT)
+    # blinking cursor block under "qwer"
+    d.rectangle(box(114, 378, 156, 396), fill=MINT)
+
+    # caught-reaction exclamation, left of the cat
+    ex_font = _font(SANS_BOLD, sc(96))
+    d.text((sc(148), sc(452)), "!", font=ex_font, fill=(255, 224, 84),
+           stroke_width=sc(3), stroke_fill=OUTLINE)
+
+    # --- Chunky keyboard ---------------------------------------------
+    d.rounded_rectangle(box(26, 622, 998, 992), radius=sc(30), fill=KB_BASE,
+                        outline=KB_EDGE, width=sc(6))
+
+    key_font = _font(SANS_BOLD, sc(38))
     rows = [
-        (668, ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]),
-        (750, ["A", "S", "D", "F", "G", "H", "J", "K", "L", ";"]),
-        (832, ["Z", "X", "C", "V", "B", "N", "M", ",", ".", "/"]),
+        (list("QWERTYUIOP"), 650),
+        (list("ASDFGHJKL;"), 736),
+        (list("ZXCVBNM,/"), 822),
     ]
-    # D and F keys depressed amber under the planted paw (edges peek out below paw)
-    depressed = {(1, 2), (1, 3)}
-    for ri, (ry, keys) in enumerate(rows):
-        x = 68
-        for ci, ch in enumerate(keys):
-            w = 82
-            is_dep = (ri, ci) in depressed
-            off = 10 if is_dep else 0
-            fill = (255, 205, 80) if is_dep else key_fill
-            d.rounded_rectangle([x, ry + 8, x + w, ry + 64], radius=12, fill=key_shadow)
-            d.rounded_rectangle([x, ry + off, x + w, ry + 56 + off], radius=12, fill=fill, outline=(70, 76, 96), width=3)
-            bbox = d.textbbox((0, 0), ch, font=f_key)
-            d.text((x + (w - (bbox[2] - bbox[0])) / 2, ry + off + (56 - (bbox[3] - bbox[1])) / 2 - 2), ch, font=f_key, fill=(30, 34, 52))
-            x += 90
-    d.rounded_rectangle([68, 922, 238, 976], radius=12, fill=key_fill, outline=(70, 76, 96), width=3)
-    d.rounded_rectangle([788, 922, 956, 976], radius=12, fill=key_fill, outline=(70, 76, 96), width=3)
-    # spacebar depressed amber (tail presses its left end)
-    d.rounded_rectangle([258, 932, 768, 986], radius=14, fill=key_shadow)
-    d.rounded_rectangle([258, 924, 768, 978], radius=14, fill=(255, 205, 80), outline=(70, 76, 96), width=3)
-    f_space = font(SANS_B, 28)
-    bbox = d.textbbox((0, 0), "SPACE", font=f_space)
-    d.text((560 - (bbox[2] - bbox[0]) / 2, 938), "SPACE", font=f_space, fill=(30, 34, 52))
+    key_w, key_h, gap = 80, 64, 12
+    total_w = 10 * key_w + 9 * gap
+    start_x = (1024 - total_w) // 2
+    hot_keys = {"D"}
+    for letters, top in rows:
+        for i, ch in enumerate(letters):
+            x0 = start_x + i * (key_w + gap)
+            x1 = x0 + key_w
+            y0, y1 = top, top + key_h
+            hot = ch in hot_keys
+            d.rounded_rectangle(box(x0, y0 + 6, x1, y1 + 6), radius=sc(12),
+                                fill=KEY_SHADOW)
+            d.rounded_rectangle(
+                box(x0, y0, x1, y1), radius=sc(12),
+                fill=KEY_HOT if hot else KEY,
+                outline=KEY_HOT_EDGE if hot else (90, 100, 125),
+                width=sc(3),
+            )
+            tw = d.textlength(ch, font=key_font)
+            d.text((sc(x0 + key_w / 2) - tw / 2, sc(y0 + 10)), ch,
+                   font=key_font, fill=INK)
+    # space row: side keys + glowing spacebar
+    d.rounded_rectangle(box(start_x, 912, start_x + 164, 972), radius=sc(12),
+                        fill=KEY, outline=(90, 100, 125), width=sc(3))
+    d.rounded_rectangle(box(856, 912, 996 - 26, 972), radius=sc(12),
+                        fill=KEY, outline=(90, 100, 125), width=sc(3))
+    d.rounded_rectangle(box(256, 918, 768, 978), radius=sc(12),
+                        fill=KEY_SHADOW)
+    d.rounded_rectangle(box(256, 912, 768, 972), radius=sc(12),
+                        fill=KEY_HOT, outline=KEY_HOT_EDGE, width=sc(3))
 
-    # --- tail: smooth thick curve from right hip to spacebar ---
-    p0 = (725, 735); p1 = (905, 780); p2 = (885, 935); p3 = (400, 945)
-    pts = []
-    for i in range(61):
-        t = i / 60
-        x = (1-t)**3*p0[0] + 3*(1-t)**2*t*p1[0] + 3*(1-t)*t*t*p2[0] + t**3*p3[0]
-        yy = (1-t)**3*p0[1] + 3*(1-t)**2*t*p1[1] + 3*(1-t)*t*t*p2[1] + t**3*p3[1]
-        pts.append((x, yy))
-    for (x, yy) in pts:  # stamp circles for a smooth, scallop-free tail
-        d.ellipse([x - 32, yy - 32, x + 32, yy + 32], fill=OUTLINE)
-    for (x, yy) in pts:
-        d.ellipse([x - 24, yy - 24, x + 24, yy + 24], fill=ORANGE)
-    # sparse stripes, oriented across the tail's local direction, kept inside its width
-    x, yy = pts[16]
-    d.line([(x - 18, yy), (x + 18, yy)], fill=ORANGE_D, width=10)
-    for idx in (32, 44):
-        x, yy = pts[idx]
-        d.line([(x, yy - 18), (x, yy + 18)], fill=ORANGE_D, width=10)
-    # tail tip flattened ON the spacebar left end
-    d.ellipse([292, 910, 432, 972], fill=ORANGE, outline=OUTLINE, width=6)
-    d.line([(322, 928), (322, 954)], fill=OUTLINE, width=5)
-    d.line([(362, 928), (362, 954)], fill=OUTLINE, width=5)
-    # press starburst at tail tip
-    for (x1, y1, x2, y2) in [(280, 896, 262, 874), (362, 892, 362, 866), (444, 896, 462, 874)]:
-        d.line([(x1, y1), (x2, y2)], fill=(255, 230, 120), width=7)
+    # --- Tail: curls from behind the body onto the spacebar ----------
+    # Catmull-Rom sampling keeps the curl smooth (no kinked joints).
+    ctrl = [
+        (716, 700), (796, 736), (842, 800), (828, 870),
+        (752, 918), (620, 940), (480, 944), (366, 940),
+    ]
 
-    # --- body sitting ON the keyboard (deeper overlap) ---
-    d.ellipse([252, 486, 772, 856], fill=ORANGE, outline=OUTLINE, width=8)
-    d.ellipse([382, 606, 642, 830], fill=CREAM)
-    for sx, sy in [(292, 600), (302, 668), (698, 600), (688, 668)]:
-        d.line([(sx, sy), (sx + 50 if sx < 500 else sx - 50, sy + 16)], fill=ORANGE_D, width=12)
+    def _catmull(p0, p1, p2, p3, t):
+        t2, t3 = t * t, t * t * t
+        return (
+            0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t
+                   + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
+                   + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+            0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t
+                   + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
+                   + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+        )
 
-    # --- planted paw pressing D/F keys (amber keys peek out both sides) ---
-    d.line([(372, 700), (352, 782)], fill=ORANGE, width=58)
-    d.ellipse([292, 742, 432, 828], fill=ORANGE, outline=OUTLINE, width=7)
-    for tx in (330, 362, 394):
-        d.line([(tx, 760), (tx, 796)], fill=OUTLINE, width=5)
-    # press marks above paw
-    for (x1, y1, x2, y2) in [(296, 726, 282, 704), (362, 720, 362, 694), (428, 726, 442, 704)]:
-        d.line([(x1, y1), (x2, y2)], fill=(255, 230, 120), width=7)
+    tail_xy = []
+    for i in range(len(ctrl) - 1):
+        p0 = ctrl[max(i - 1, 0)]
+        p1, p2 = ctrl[i], ctrl[i + 1]
+        p3 = ctrl[min(i + 2, len(ctrl) - 1)]
+        for step in range(14):
+            px, py = _catmull(p0, p1, p2, p3, step / 14)
+            tail_xy.append((sc(px), sc(py)))
+    tail_xy.append((sc(ctrl[-1][0]), sc(ctrl[-1][1])))
+    d.line(tail_xy, fill=OUTLINE, width=sc(58), joint="curve")
+    d.line(tail_xy, fill=ORANGE, width=sc(44), joint="curve")
+    # tail stripes
+    for (x, y) in [(822, 812), (772, 894), (648, 932)]:
+        d.line([(sc(x), sc(y - 16)), (sc(x + 14), sc(y + 16))],
+               fill=ORANGE_DARK, width=sc(9))
 
-    # --- raised "wasn't me" shrug paw (viewer right) ---
-    d.line([(648, 680), (796, 556)], fill=OUTLINE, width=80)
-    d.line([(648, 680), (796, 556)], fill=ORANGE, width=62)
-    d.ellipse([744, 484, 886, 608], fill=ORANGE, outline=OUTLINE, width=7)
-    d.ellipse([778, 518, 854, 578], fill=PINK, outline=OUTLINE, width=4)
-    for tx, ty in [(788, 506), (815, 498), (842, 506)]:
-        d.ellipse([tx, ty, tx + 22, ty + 22], fill=PINK, outline=OUTLINE, width=3)
-    d.arc([726, 456, 904, 616], start=300, end=40, fill=(255, 230, 120), width=7)
+    # --- Body sitting ON the keyboard --------------------------------
+    d.ellipse(box(250, 536, 774, 872), fill=ORANGE, outline=OUTLINE, width=sc(7))
+    # belly
+    d.ellipse(box(372, 622, 652, 848), fill=CREAM)
+    # body stripes
+    for (x0, y0, x1, y1) in [
+        (292, 614, 344, 630), (300, 688, 348, 702),
+        (684, 620, 728, 636), (330, 560, 372, 572),
+    ]:
+        d.line([(sc(x0), sc(y0)), (sc(x1), sc(y1))], fill=ORANGE_DARK, width=sc(10))
 
-    # --- head (lowered so screen gibberish stays visible) ---
-    # ears flattened slightly back/outward
-    d.polygon([(338, 352), (252, 258), (436, 282)], fill=ORANGE, outline=OUTLINE, width=7)
-    d.polygon([(686, 352), (772, 258), (588, 282)], fill=ORANGE, outline=OUTLINE, width=7)
-    d.polygon([(344, 332), (296, 282), (402, 296)], fill=PINK)
-    d.polygon([(680, 332), (728, 282), (622, 296)], fill=PINK)
-    d.ellipse([292, 252, 732, 610], fill=ORANGE, outline=OUTLINE, width=8)
-    for sx in (452, 512, 572):
-        d.line([(sx, 272), (sx, 326)], fill=ORANGE_D, width=13)
-    d.line([(314, 468), (374, 480)], fill=ORANGE_D, width=11)
-    d.line([(710, 468), (650, 480)], fill=ORANGE_D, width=11)
-    d.ellipse([412, 458, 612, 580], fill=CREAM)
-    # raised eyebrows
-    d.arc([356, 340, 478, 412], start=180, end=340, fill=OUTLINE, width=10)
-    d.arc([546, 340, 668, 412], start=200, end=360, fill=OUTLINE, width=10)
-    # huge innocent eyes straight at viewer
-    for cx in (417, 607):
-        d.ellipse([cx - 62, 372, cx + 62, 492], fill=(255, 255, 255), outline=OUTLINE, width=7)
-        d.ellipse([cx - 34, 402, cx + 34, 470], fill=(28, 160, 90), outline=OUTLINE, width=4)
-        d.ellipse([cx - 18, 414, cx + 18, 458], fill=(12, 12, 16))
-        d.ellipse([cx - 8, 410, cx + 10, 428], fill=(255, 255, 255))
-        d.ellipse([cx + 8, 438, cx + 20, 450], fill=(255, 255, 255))
-    d.polygon([(492, 488), (532, 488), (512, 514)], fill=(230, 90, 110), outline=OUTLINE, width=4)
-    d.ellipse([488, 526, 536, 570], fill=(70, 24, 24), outline=OUTLINE, width=5)
-    d.ellipse([498, 544, 526, 564], fill=(255, 140, 150))
-    for (x1, y1, x2, y2) in [(410, 496, 300, 480), (410, 520, 306, 528), (614, 496, 724, 480), (614, 520, 718, 528)]:
-        d.line([(x1, y1), (x2, y2)], fill=(255, 255, 255), width=5)
-    # sweat drop, clear of the eye
-    d.polygon([(706, 318), (732, 372), (680, 372)], fill=(110, 210, 255), outline=(30, 110, 170), width=4)
-    d.ellipse([680, 354, 732, 396], fill=(110, 210, 255), outline=(30, 110, 170), width=4)
-    # single caught "!" on the empty wall, clear of screen text
-    f_bang = font(SANS_B, 84)
-    d.text((148, 436), "!", font=f_bang, fill=(255, 230, 90), stroke_width=4, stroke_fill=OUTLINE)
+    # --- Planted paw pressing the glowing D key ----------------------
+    # press sparks around the D key area
+    for (x0, y0, x1, y1) in [
+        (292, 712, 278, 692), (452, 712, 466, 692),
+        (288, 820, 272, 842), (372, 828, 372, 852), (456, 820, 472, 842),
+    ]:
+        d.line([(sc(x0), sc(y0)), (sc(x1), sc(y1))], fill=SPARK, width=sc(7))
+    # redraw the hot D key in the foreground (the body ellipse would
+    # otherwise swallow its glyph), then plant the paw on its right edge
+    d.rounded_rectangle(box(242, 742, 322, 806), radius=sc(12),
+                        fill=KEY_SHADOW)
+    d.rounded_rectangle(box(242, 736, 322, 800), radius=sc(12),
+                        fill=KEY_HOT, outline=KEY_HOT_EDGE, width=sc(3))
+    _dw = d.textlength("D", font=key_font)
+    d.text((sc(282) - _dw / 2, sc(746)), "D", font=key_font, fill=INK)
+    d.ellipse(box(312, 742, 452, 818), fill=ORANGE, outline=OUTLINE, width=sc(6))
+    for tx in (350, 384, 418):
+        d.line([(sc(tx), sc(758)), (sc(tx), sc(794))], fill=OUTLINE, width=sc(5))
 
-    try:
-        os.makedirs(os.path.dirname(os.path.abspath(out)) or ".", exist_ok=True)
-        img.save(out, format="PNG", optimize=False)
-    except Exception:
-        fallback = os.path.join(os.getcwd(), "output", "entry.png")
-        os.makedirs(os.path.dirname(fallback), exist_ok=True)
-        img.save(fallback, format="PNG", optimize=False)
-        print(fallback)
-        return
-    print(out)
+    # --- Raised shrug paw ("wasn't me") ------------------------------
+    # arm: thick diagonal band with outline
+    d.line([(sc(640), sc(668)), (sc(792), sc(552))], fill=OUTLINE, width=sc(86))
+    d.line([(sc(640), sc(668)), (sc(792), sc(552))], fill=ORANGE, width=sc(68))
+    # motion arc beside the paw
+    d.arc(box(782, 462, 920, 604), start=300, end=60, fill=SPARK, width=sc(8))
+    # paw with pink pads facing the viewer
+    d.ellipse(box(746, 480, 878, 612), fill=ORANGE, outline=OUTLINE, width=sc(6))
+    d.ellipse(box(776, 528, 848, 584), fill=PAD_PINK, outline=OUTLINE, width=sc(4))
+    for (px, py) in [(786, 506), (814, 496), (840, 506)]:
+        d.ellipse(box(px - 11, py - 11, px + 11, py + 11), fill=PAD_PINK,
+                  outline=OUTLINE, width=sc(3))
+
+    # --- Head (lowered 12px so the gibberish line clears the ears) ----
+    # ears (behind head circle)
+    d.polygon([(sc(330), sc(342)), (sc(252), sc(250)), (sc(414), sc(284))],
+              fill=ORANGE, outline=OUTLINE, width=sc(6))
+    d.polygon([(sc(694), sc(342)), (sc(772), sc(250)), (sc(610), sc(284))],
+              fill=ORANGE, outline=OUTLINE, width=sc(6))
+    d.polygon([(sc(332), sc(324)), (sc(292), sc(274)), (sc(384), sc(294))],
+              fill=EAR_PINK)
+    d.polygon([(sc(692), sc(324)), (sc(732), sc(274)), (sc(640), sc(294))],
+              fill=EAR_PINK)
+    # head
+    d.ellipse(box(288, 260, 736, 640), fill=ORANGE, outline=OUTLINE, width=sc(7))
+    # forehead stripes
+    for sx in (452, 506, 560):
+        d.line([(sc(sx), sc(284)), (sc(sx), sc(334))], fill=ORANGE_DARK, width=sc(12))
+    # cheek stripes
+    d.line([(sc(316), sc(482)), (sc(372), sc(496))], fill=ORANGE_DARK, width=sc(9))
+    d.line([(sc(708), sc(482)), (sc(652), sc(496))], fill=ORANGE_DARK, width=sc(9))
+
+    # raised innocent brows
+    d.arc(box(352, 342, 470, 416), start=200, end=340, fill=OUTLINE, width=sc(10))
+    d.arc(box(554, 342, 672, 416), start=200, end=340, fill=OUTLINE, width=sc(10))
+
+    # huge wide eyes staring at the viewer
+    for cx in (412, 612):
+        d.ellipse(box(cx - 66, 384, cx + 66, 516), fill=(255, 255, 255),
+                  outline=OUTLINE, width=sc(6))
+        d.ellipse(box(cx - 38, 412, cx + 38, 494), fill=EYE_GREEN,
+                  outline=OUTLINE, width=sc(4))
+        d.ellipse(box(cx - 20, 430, cx + 20, 478), fill=(10, 10, 14))
+        d.ellipse(box(cx - 26, 416, cx - 4, 440), fill=(255, 255, 255))
+        d.ellipse(box(cx + 12, 456, cx + 26, 470), fill=(255, 255, 255))
+
+    # muzzle, nose, small "o" mouth
+    d.ellipse(box(406, 484, 618, 604), fill=CREAM)
+    d.polygon([(sc(486), sc(506)), (sc(538), sc(506)), (sc(512), sc(534))],
+              fill=NOSE_PINK, outline=OUTLINE, width=sc(4))
+    d.ellipse(box(486, 540, 538, 592), fill=(70, 28, 34), outline=OUTLINE, width=sc(5))
+    d.ellipse(box(496, 564, 528, 586), fill=(255, 140, 160))
+
+    # whiskers
+    for (x0, y0, x1, y1) in [
+        (300, 490, 416, 508), (306, 534, 416, 532),
+        (724, 490, 608, 508), (718, 534, 608, 532),
+    ]:
+        d.line([(sc(x0), sc(y0)), (sc(x1), sc(y1))], fill=(255, 255, 255), width=sc(5))
+
+    # sweat drop: caught!
+    d.polygon([(sc(706), sc(330)), (sc(680), sc(388)), (sc(732), sc(388))],
+              fill=SWEAT, outline=SWEAT_EDGE, width=sc(4))
+    d.ellipse(box(676, 376, 736, 426), fill=SWEAT, outline=SWEAT_EDGE, width=sc(4))
+    d.ellipse(box(688, 386, 704, 406), fill=(220, 242, 255))
+
+    # --- Tail tip pressing the spacebar (the twist, on top) ----------
+    d.ellipse(box(296, 912, 432, 968), fill=ORANGE, outline=OUTLINE, width=sc(6))
+    for tx in (340, 376):
+        d.line([(sc(tx), sc(926)), (sc(tx), sc(954))], fill=OUTLINE, width=sc(5))
+    # tiny press sparks at the spacebar
+    for (x0, y0, x1, y1) in [(300, 902, 288, 884), (428, 902, 440, 884)]:
+        d.line([(sc(x0), sc(y0)), (sc(x1), sc(y1))], fill=SPARK, width=sc(6))
+
+    return img.resize((OUT_W, OUT_H), Image.LANCZOS)
+
+
+def main(argv):
+    out_path = argv[1] if len(argv) > 1 else "/output/entry.png"
+    img = draw_scene()
+    parent = os.path.dirname(out_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    img.save(out_path, format="PNG", optimize=False, compress_level=6)
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv))
