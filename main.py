@@ -108,6 +108,8 @@ _FONT = {
     "x": [".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
     "y": [".....", ".....", "#...#", "#...#", ".####", "....#", ".###."],
     "z": [".....", ".....", "#####", "...#.", "..#..", ".#...", "#####"],
+    "'": ["..#..", "..#..", ".....", ".....", ".....", ".....", "....."],
+    "!": ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
     ";": [".#...", ".#...", ".....", ".....", ".#...", ".#...", "#...."],
     ",": [".....", ".....", ".....", ".....", ".#...", ".#...", "#...."],
     "/": ["....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."],
@@ -285,22 +287,27 @@ def draw_scene():
     c.ellipse(985, 430, 165, 130, WALL_DARK)
 
     # --- Monitor with gibberish --------------------------------------
-    c.rrect(58, 38, 966, 434, 34, FRAME)
-    c.rrect_o(86, 64, 938, 408, 22, SCREEN, SCREEN_EDGE, 4)
+    c.rrect(40, 22, 984, 424, 34, FRAME)
+    c.rrect_o(66, 48, 958, 398, 22, SCREEN, SCREEN_EDGE, 4)
     for i, col in enumerate([(255, 92, 92), (255, 196, 86), (92, 220, 120)]):
-        c.circle(126 + i * 46, 99, 13, col)
+        c.circle(108 + i * 46, 84, 13, col)
 
-    c.text(114, 128, "asdfjkl; qwerty", 9, MINT)
-    c.text(114, 204, "zxcvbnm asdfgh", 9, PALE_YELLOW)
-    c.text(114, 324, "qwer", 8, SKY)
-    c.text(768, 324, "jkl;", 8, PINK_TXT)
-    c.rect(114, 384, 156, 400, MINT)
+    # Big cat-typed gibberish: long home-row runs, readable at thumbnail.
+    c.text(104, 128, "asdfasdf", 12, MINT)
+    c.text(104, 232, "qwertyui", 12, PALE_YELLOW)
+    c.text(104, 332, "zxcvbnm,", 10, SKY)
+    c.rect(104, 384, 152, 398, MINT)
+    # paw print stomped on the screen (the real author signature)
+    for (px, py) in [(196, 366)]:
+        c.ellipse(px, py, 20, 15, MINT)
+        for (tx, ty) in [(-18, -16), (0, -21), (18, -16)]:
+            c.ellipse(px + tx, py + ty, 7, 9, MINT)
 
-    # caught-reaction exclamation, left of the cat
-    c.rect(162, 452, 196, 526, OUTLINE)
-    c.rect(168, 458, 190, 520, EXCLAIM)
-    c.rect(162, 540, 196, 574, OUTLINE)
-    c.rect(168, 546, 190, 568, EXCLAIM)
+    # caught-reaction exclamation, big, left of the cat
+    c.rect(112, 448, 162, 546, OUTLINE)
+    c.rect(120, 456, 154, 538, EXCLAIM)
+    c.rect(112, 562, 162, 606, OUTLINE)
+    c.rect(120, 570, 154, 598, EXCLAIM)
 
     # --- Chunky keyboard ---------------------------------------------
     c.rrect_o(26, 622, 998, 992, 30, KB_BASE, KB_EDGE, 6)
@@ -350,78 +357,85 @@ def draw_scene():
     for (x, y) in [(822, 812), (772, 894), (648, 932)]:
         c.line(x, y - 16, x + 14, y + 16, 9, ORANGE_DARK)
 
-    # --- Body sitting ON the keyboard --------------------------------
-    c.ellipse_o(512, 704, 262, 168, ORANGE, OUTLINE, 7)
-    c.ellipse(512, 735, 140, 113, CREAM)
+    # --- Body sitting ON the keyboard (bigger, closer) ---------------
+    c.ellipse_o(512, 722, 302, 176, ORANGE, OUTLINE, 7)
+    c.ellipse(512, 752, 162, 122, CREAM)
     for (x0, y0, x1, y1) in [
-        (292, 614, 344, 630), (300, 688, 348, 702),
-        (684, 620, 728, 636), (330, 560, 372, 572),
+        (252, 628, 312, 646), (258, 706, 314, 722),
+        (714, 634, 766, 652), (300, 566, 348, 580),
     ]:
-        c.line(x0, y0, x1, y1, 10, ORANGE_DARK)
+        c.line(x0, y0, x1, y1, 11, ORANGE_DARK)
 
     # --- Planted paw pressing the glowing D key ----------------------
     for (x0, y0, x1, y1) in [
-        (292, 712, 278, 692), (452, 712, 466, 692),
-        (288, 820, 272, 842), (372, 828, 372, 852), (456, 820, 472, 842),
+        (272, 706, 256, 682), (452, 706, 468, 682),
+        (266, 828, 248, 854), (362, 840, 362, 866), (458, 828, 476, 854),
     ]:
-        c.line(x0, y0, x1, y1, 7, SPARK)
-    c.rrect(242, 742, 322, 806, 12, KEY_SHADOW)
-    c.rrect_o(242, 736, 322, 800, 12, KEY_HOT, KEY_HOT_EDGE, 3)
+        c.line(x0, y0, x1, y1, 8, SPARK)
+    c.rrect(236, 744, 328, 808, 12, KEY_SHADOW)
+    c.rrect_o(236, 736, 328, 800, 12, KEY_HOT, KEY_HOT_EDGE, 4)
     _dw = c.text_w("D", 6)
     c.text(282 - _dw / 2, 747, "D", 6, INK)
-    c.ellipse_o(382, 780, 70, 38, ORANGE, OUTLINE, 6)
-    for tx in (350, 384, 418):
-        c.line(tx, 758, tx, 794, 5, OUTLINE)
+    # forearm reaching down so the paw visibly belongs to the cat
+    c.line(452, 688, 378, 780, 76, OUTLINE)
+    c.line(452, 688, 378, 780, 58, ORANGE)
+    c.ellipse_o(366, 788, 88, 47, ORANGE, OUTLINE, 6)
+    for tx in (326, 364, 402):
+        c.line(tx, 762, tx, 808, 6, OUTLINE)
 
-    # --- Raised shrug paw ("wasn't me") ------------------------------
-    c.line(640, 668, 792, 552, 86, OUTLINE)
-    c.line(640, 668, 792, 552, 68, ORANGE)
-    c.arc(851, 533, 69, 71, -60, 60, 8, SPARK)
-    c.ellipse_o(812, 546, 66, 66, ORANGE, OUTLINE, 6)
-    c.ellipse_o(812, 556, 36, 28, PAD_PINK, OUTLINE, 4)
-    for (px, py) in [(786, 506), (814, 496), (840, 506)]:
-        c.ellipse_o(px, py, 11, 11, PAD_PINK, OUTLINE, 3)
+    # --- Raised shrug paw, high beside the head ("wasn't me") --------
+    c.line(658, 662, 822, 502, 98, OUTLINE)
+    c.line(658, 662, 822, 502, 78, ORANGE)
+    c.arc(840, 462, 122, 122, -72, 72, 9, SPARK)
+    c.arc(840, 462, 146, 146, -52, 52, 7, SPARK)
+    c.ellipse_o(840, 462, 90, 90, ORANGE, OUTLINE, 7)
+    c.ellipse_o(840, 476, 47, 37, PAD_PINK, OUTLINE, 4)
+    for (px, py) in [(800, 412), (840, 400), (880, 412)]:
+        c.ellipse_o(px, py, 14, 14, PAD_PINK, OUTLINE, 3)
 
-    # --- Head ----------------------------------------------------------
-    c.polygon_o([(330, 342), (252, 250), (414, 284)], ORANGE, OUTLINE, 6)
-    c.polygon_o([(694, 342), (772, 250), (610, 284)], ORANGE, OUTLINE, 6)
-    c.polygon([(332, 324), (292, 274), (384, 294)], EAR_PINK)
-    c.polygon([(692, 324), (732, 274), (640, 294)], EAR_PINK)
-    c.ellipse_o(512, 450, 224, 190, ORANGE, OUTLINE, 7)
-    for sx in (452, 506, 560):
-        c.line(sx, 284, sx, 334, 12, ORANGE_DARK)
-    c.line(316, 482, 372, 496, 9, ORANGE_DARK)
-    c.line(708, 482, 652, 496, 9, ORANGE_DARK)
+    # --- Head (bigger, close-up comedy beat) ---------------------------
+    c.polygon_o([(300, 368), (218, 262), (400, 296)], ORANGE, OUTLINE, 6)
+    c.polygon_o([(724, 368), (806, 262), (624, 296)], ORANGE, OUTLINE, 6)
+    c.polygon([(304, 346), (262, 286), (376, 308)], EAR_PINK)
+    c.polygon([(720, 346), (762, 286), (648, 308)], EAR_PINK)
+    c.ellipse_o(512, 488, 266, 219, ORANGE, OUTLINE, 7)
+    for sx in (448, 506, 564):
+        c.line(sx, 296, sx, 352, 13, ORANGE_DARK)
+    c.line(278, 508, 340, 524, 10, ORANGE_DARK)
+    c.line(746, 508, 684, 524, 10, ORANGE_DARK)
 
-    # raised innocent brows (upper arcs)
-    c.arc(411, 386, 59, 40, 200, 340, 10, OUTLINE)
-    c.arc(613, 386, 59, 40, 200, 340, 10, OUTLINE)
+    # brows raised high: pure innocence
+    c.arc(402, 402, 72, 48, 195, 345, 12, OUTLINE)
+    c.arc(622, 402, 72, 48, 195, 345, 12, OUTLINE)
 
-    # huge wide eyes staring at the viewer
-    for cx in (412, 612):
-        c.ellipse_o(cx, 450, 66, 66, WHITE, OUTLINE, 6)
-        c.ellipse_o(cx, 453, 38, 41, EYE_GREEN, OUTLINE, 4)
-        c.ellipse(cx, 454, 20, 24, EYE_DARK)
-        c.ellipse(cx - 15, 428, 11, 12, WHITE)
-        c.ellipse(cx + 19, 463, 7, 7, WHITE)
+    # huge eyes glancing sideways, away from the crime scene
+    for cx in (400, 624):
+        c.ellipse_o(cx, 478, 77, 77, WHITE, OUTLINE, 6)
+        c.ellipse_o(cx - 16, 464, 44, 48, EYE_GREEN, OUTLINE, 4)
+        c.ellipse(cx - 18, 462, 22, 27, EYE_DARK)
+        c.ellipse(cx - 32, 438, 12, 13, WHITE)
+        c.ellipse(cx + 2, 474, 7, 7, WHITE)
 
-    # muzzle, nose, small "o" mouth
-    c.ellipse(512, 544, 106, 60, CREAM)
-    c.polygon_o([(486, 506), (538, 506), (512, 534)], NOSE_PINK, OUTLINE, 4)
-    c.ellipse_o(512, 566, 26, 26, MOUTH, OUTLINE, 5)
-    c.ellipse(512, 575, 16, 11, TONGUE)
+    # muzzle, nose, nervous wavy denial mouth
+    c.ellipse(512, 582, 124, 67, CREAM)
+    c.polygon_o([(484, 540), (540, 540), (512, 572)], NOSE_PINK, OUTLINE, 4)
+    c.polyline([(472, 612), (492, 600), (512, 612), (532, 600), (552, 612)],
+               8, MOUTH)
 
     # whiskers
     for (x0, y0, x1, y1) in [
-        (300, 490, 416, 508), (306, 534, 416, 532),
-        (724, 490, 608, 508), (718, 534, 608, 532),
+        (268, 522, 402, 544), (274, 568, 402, 566),
+        (756, 522, 622, 544), (750, 568, 622, 566),
     ]:
         c.line(x0, y0, x1, y1, 5, WHITE)
 
-    # sweat drop: caught!
-    c.polygon_o([(706, 330), (680, 388), (732, 388)], SWEAT, SWEAT_EDGE, 4)
-    c.ellipse_o(706, 401, 30, 25, SWEAT, SWEAT_EDGE, 4)
-    c.ellipse(696, 396, 8, 10, SWEAT_HI)
+    # sweat drops: caught!
+    c.polygon_o([(740, 344), (712, 406), (768, 406)], SWEAT, SWEAT_EDGE, 4)
+    c.ellipse_o(740, 420, 32, 26, SWEAT, SWEAT_EDGE, 4)
+    c.ellipse(729, 414, 9, 11, SWEAT_HI)
+    c.polygon_o([(266, 392), (246, 436), (286, 436)], SWEAT, SWEAT_EDGE, 4)
+    c.ellipse_o(266, 446, 22, 18, SWEAT, SWEAT_EDGE, 4)
+    c.ellipse(258, 442, 6, 7, SWEAT_HI)
 
     # --- Tail tip pressing the spacebar (the twist, on top) ----------
     c.ellipse_o(364, 940, 68, 28, ORANGE, OUTLINE, 6)
@@ -429,6 +443,15 @@ def draw_scene():
         c.line(tx, 926, tx, 954, 5, OUTLINE)
     for (x0, y0, x1, y1) in [(300, 902, 288, 884), (428, 902, 440, 884)]:
         c.line(x0, y0, x1, y1, 6, SPARK)
+
+    # --- Speech bubble: the denial, readable at thumbnail size --------
+    c.polygon_o([(652, 236), (736, 236), (618, 326)], WHITE, OUTLINE, 7)
+    c.rrect_o(556, 20, 1006, 244, 38, WHITE, OUTLINE, 8)
+    c.rect(652, 222, 736, 238, WHITE)
+    _l1 = "WASN'T"
+    _l2 = "ME!"
+    c.text(781 - c.text_w(_l1, 11) / 2, 42, _l1, 11, INK)
+    c.text(781 - c.text_w(_l2, 14) / 2, 128, _l2, 14, INK)
 
     return c
 
@@ -452,7 +475,10 @@ def encode_png(rgb):
 
 
 def main():
-    if os.path.isdir("/output"):
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_dir:
+        out_path = os.path.join(env_dir, "entry.png")
+    elif os.path.isdir("/output"):
         out_path = "/output/entry.png"
     else:
         out_path = os.path.join(".", "output", "entry.png")
