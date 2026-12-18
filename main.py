@@ -1,13 +1,9 @@
 #!/usr/bin/env python3
 """Deny Everything: The Cat on the Keyboard.
 
-Draws a big orange tabby caught sitting ON a keyboard, denying
-everything with a raised shrug paw while its other paw stays planted
-on a glowing key and its tail secretly holds the spacebar.
-
-Pure standard library (the scorer has no Pillow): a small scanline
-raster canvas at 2x supersampling, box-downsampled to 1024x1024,
-encoded as a true-colour PNG with zlib/struct. Deterministic.
+A deterministic, standard-library-only raster illustration.  Everything is
+drawn with span-fill primitives on a canvas twice the final size, then box
+downsampled to 1024x1024 and encoded as a PNG with zlib/struct.
 """
 
 import math
@@ -15,485 +11,587 @@ import os
 import struct
 import zlib
 
-OUT_W = 1024
-OUT_H = 1024
-SS = 2  # supersampling factor
+# --------------------------------------------------------------------------
+# Palette
+# --------------------------------------------------------------------------
 
-# Palette: big shapes, high contrast, thumbnail-first.
-WALL = (74, 44, 62)
-WALL_DARK = (58, 34, 50)
-WALL_SOFT = (92, 58, 66)
-DESK = (96, 58, 28)
-DESK_DARK = (70, 40, 18)
-FRAME = (18, 20, 28)
-SCREEN = (10, 42, 46)
-SCREEN_EDGE = (38, 198, 190)
-MINT = (126, 255, 190)
-PALE_YELLOW = (255, 236, 150)
-SKY = (140, 205, 255)
-PINK_TXT = (255, 165, 205)
-KB_BASE = (40, 48, 70)
-KB_EDGE = (16, 20, 34)
-KEY = (233, 238, 247)
-KEY_SHADOW = (150, 160, 182)
-KEY_EDGE = (90, 100, 125)
-KEY_HOT = (255, 205, 62)
-KEY_HOT_EDGE = (196, 132, 10)
-INK = (32, 22, 30)
-ORANGE = (245, 148, 28)
-ORANGE_DARK = (198, 104, 8)
-CREAM = (255, 227, 176)
-OUTLINE = (43, 20, 0)
-NOSE_PINK = (244, 114, 140)
-PAD_PINK = (255, 160, 165)
-EAR_PINK = (255, 150, 150)
-EYE_GREEN = (18, 154, 88)
-SWEAT = (96, 190, 255)
-SWEAT_EDGE = (30, 110, 190)
-SPARK = (255, 220, 80)
-WHITE = (255, 255, 255)
-EYE_DARK = (10, 10, 14)
-MOUTH = (70, 28, 34)
-TONGUE = (255, 140, 160)
-SWEAT_HI = (220, 242, 255)
-EXCLAIM = (255, 224, 84)
-
-# 5x7 bitmap font (rows top->bottom, '#' = ink).
-_FONT = {
-    "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-    "B": ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
-    "C": [".####", "#....", "#....", "#....", "#....", "#....", ".####"],
-    "D": ["###..", "#..#.", "#...#", "#...#", "#...#", "#..#.", "###.."],
-    "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
-    "F": ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
-    "G": [".####", "#....", "#....", "#.###", "#...#", "#...#", ".###."],
-    "H": ["#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
-    "I": [".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."],
-    "J": ["..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."],
-    "K": ["#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"],
-    "L": ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
-    "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
-    "N": ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
-    "O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-    "P": ["####.", "#...#", "#...#", "####.", "#....", "#....", "#...."],
-    "Q": [".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"],
-    "R": ["####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"],
-    "S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
-    "T": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."],
-    "U": ["#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
-    "V": ["#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
-    "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"],
-    "X": ["#...#", ".#.#.", "..#..", "..#..", "..#..", ".#.#.", "#...#"],
-    "Y": ["#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."],
-    "Z": ["#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"],
-    "a": [".....", ".....", ".####", "....#", ".####", "#...#", ".####"],
-    "b": ["#....", "#....", "####.", "#...#", "#...#", "#...#", "####."],
-    "c": [".....", ".....", ".####", "#....", "#....", "#....", ".####"],
-    "d": ["....#", "....#", ".####", "#...#", "#...#", "#...#", ".####"],
-    "e": [".....", ".....", ".###.", "#...#", "#####", "#....", ".###."],
-    "f": ["..##.", ".#...", "####.", ".#...", ".#...", ".#...", ".#..."],
-    "g": [".....", ".####", "#...#", "#...#", ".####", "....#", ".###."],
-    "h": ["#....", "#....", "####.", "#...#", "#...#", "#...#", "#...#"],
-    "j": ["...#.", ".....", "..##.", "...#.", "...#.", "#..#.", ".##.."],
-    "k": ["#....", "#....", "#..#.", "#.#..", "##...", "#.#..", "#..#."],
-    "l": [".##..", "..#..", "..#..", "..#..", "..#..", "..#..", ".####"],
-    "m": [".....", ".....", "##.#.", "#.#.#", "#.#.#", "#.#.#", "#.#.#"],
-    "n": [".....", ".....", "####.", "#...#", "#...#", "#...#", "#...#"],
-    "q": [".....", ".....", ".####", "#...#", "#...#", ".####", "....#"],
-    "r": [".....", ".....", "#.##.", "##..#", "#....", "#....", "#...."],
-    "s": [".....", ".....", ".####", "#....", ".###.", "....#", "####."],
-    "t": [".#...", ".#...", "####.", ".#...", ".#...", ".#..#", "..##."],
-    "v": [".....", ".....", "#...#", "#...#", "#...#", ".#.#.", "..#.."],
-    "w": [".....", ".....", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."],
-    "x": [".....", ".....", "#...#", ".#.#.", "..#..", ".#.#.", "#...#"],
-    "y": [".....", ".....", "#...#", "#...#", ".####", "....#", ".###."],
-    "z": [".....", ".....", "#####", "...#.", "..#..", ".#...", "#####"],
-    "'": ["..#..", "..#..", ".....", ".....", ".....", ".....", "....."],
-    "!": ["..#..", "..#..", "..#..", "..#..", "..#..", ".....", "..#.."],
-    ";": [".#...", ".#...", ".....", ".....", ".#...", ".#...", "#...."],
-    ",": [".....", ".....", ".....", ".....", ".#...", ".#...", "#...."],
-    "/": ["....#", "....#", "...#.", "..#..", ".#...", "#....", "#...."],
-    " ": ["....."] * 7,
+PALETTE = {
+    "wall": (58, 34, 48),
+    "wall_dark": (44, 25, 38),
+    "desk": (107, 58, 20),
+    "desk_dark": (82, 42, 14),
+    "ink": (38, 20, 10),
+    "monitor_frame": (18, 18, 24),
+    "screen": (4, 46, 46),
+    "screen_edge": (42, 196, 190),
+    "mint": (126, 255, 196),
+    "screen_yellow": (255, 233, 140),
+    "screen_cyan": (120, 220, 255),
+    "dot_red": (255, 96, 84),
+    "dot_yellow": (255, 196, 66),
+    "dot_green": (92, 224, 110),
+    "keyboard": (35, 42, 61),
+    "keyboard_edge": (16, 20, 32),
+    "key": (232, 236, 245),
+    "key_shadow": (150, 158, 178),
+    "key_text": (30, 34, 48),
+    "glow": (255, 209, 46),
+    "glow_soft": (255, 236, 150),
+    "fur": (247, 147, 30),
+    "fur_dark": (205, 105, 12),
+    "fur_light": (255, 176, 72),
+    "cream": (255, 227, 178),
+    "pink": (255, 150, 165),
+    "pink_soft": (255, 170, 180),
+    "eye_green": (18, 168, 92),
+    "eye_green_dark": (10, 110, 58),
+    "white": (255, 255, 255),
+    "black": (16, 14, 14),
+    "sweat": (64, 170, 255),
+    "sweat_dark": (30, 110, 210),
+    "bubble": (255, 255, 255),
 }
+
+OUTLINE = PALETTE["ink"]
+
+# --------------------------------------------------------------------------
+# Canvas: span-fill primitives at supersampled resolution
+# --------------------------------------------------------------------------
 
 
 class Canvas:
-    """Scanline raster canvas in 1024-space coordinates, SS supersampled."""
+    """RGB canvas drawn in logical (output) coordinates, stored at SS x."""
 
-    def __init__(self, bg):
-        self.w = OUT_W * SS
-        self.h = OUT_H * SS
-        self.px = bytearray(bytes(bg) * (self.w * self.h))
+    SS = 2  # supersampling factor
+
+    def __init__(self, width, height, background):
+        self.width = width
+        self.height = height
+        self.sw = width * self.SS
+        self.sh = height * self.SS
+        self.pixels = bytearray(background * (self.sw * self.sh))
+
+    # -- low level ---------------------------------------------------------
 
     def _span(self, y, x0, x1, color):
-        if y < 0 or y >= self.h:
+        """Fill one supersampled scanline span [x0, x1] inclusive."""
+        if y < 0 or y >= self.sh:
+            return
+        if x1 < 0 or x0 >= self.sw:
             return
         x0 = max(0, x0)
-        x1 = min(self.w - 1, x1)
+        x1 = min(self.sw - 1, x1)
         if x1 < x0:
             return
-        i = (y * self.w + x0) * 3
-        n = x1 - x0 + 1
-        self.px[i:i + n * 3] = bytes(color) * n
+        row = y * self.sw * 3
+        start = row + x0 * 3
+        end = row + (x1 + 1) * 3
+        self.pixels[start:end] = bytes(color) * (x1 - x0 + 1)
 
-    def rect(self, x0, y0, x1, y1, color):
-        ya, yb = int(round(y0 * SS)), int(round(y1 * SS))
-        xa, xb = int(round(x0 * SS)), int(round(x1 * SS))
-        for y in range(ya, yb + 1):
-            self._span(y, xa, xb, color)
+    def _s(self, value):
+        return int(round(value * self.SS))
+
+    # -- primitives --------------------------------------------------------
+
+    def rect(self, x, y, w, h, color):
+        x0, x1 = self._s(x), self._s(x + w) - 1
+        for yy in range(self._s(y), self._s(y + h)):
+            self._span(yy, x0, x1, color)
 
     def ellipse(self, cx, cy, rx, ry, color):
-        cxs, cys = cx * SS, cy * SS
-        rxs, rys = rx * SS, ry * SS
-        ya = int(math.floor(cys - rys))
-        yb = int(math.ceil(cys + rys))
-        for y in range(ya, yb + 1):
-            t = (y - cys) / rys
+        if rx <= 0 or ry <= 0:
+            return
+        scx, scy = self._s(cx), self._s(cy)
+        srx, sry = self._s(rx), self._s(ry)
+        for yy in range(scy - sry, scy + sry + 1):
+            t = (yy - scy) / sry
             if abs(t) > 1.0:
                 continue
-            dx = rxs * math.sqrt(1.0 - t * t)
-            self._span(y, int(round(cxs - dx)), int(round(cxs + dx)), color)
+            half = int(srx * math.sqrt(1.0 - t * t))
+            self._span(yy, scx - half, scx + half, color)
 
-    def ellipse_o(self, cx, cy, rx, ry, fill, outline, width):
-        self.ellipse(cx, cy, rx, ry, outline)
-        self.ellipse(cx, cy, rx - width, ry - width, fill)
+    def ellipse_outlined(self, cx, cy, rx, ry, color, outline=OUTLINE, width=4):
+        self.ellipse(cx, cy, rx + width, ry + width, outline)
+        self.ellipse(cx, cy, rx, ry, color)
 
-    def circle(self, cx, cy, r, color):
-        self.ellipse(cx, cy, r, r, color)
+    def rounded_rect(self, x, y, w, h, radius, color):
+        r = min(radius, w / 2.0, h / 2.0)
+        y0, y1 = self._s(y), self._s(y + h) - 1
+        x0, x1 = self._s(x), self._s(x + w) - 1
+        sr = self._s(r)
+        for yy in range(y0, y1 + 1):
+            if yy < y0 + sr:
+                dy = (y0 + sr - yy) / sr if sr else 0.0
+                inset = sr - int(sr * math.sqrt(max(0.0, 1.0 - dy * dy)))
+            elif yy > y1 - sr:
+                dy = (yy - (y1 - sr)) / sr if sr else 0.0
+                inset = sr - int(sr * math.sqrt(max(0.0, 1.0 - dy * dy)))
+            else:
+                inset = 0
+            self._span(yy, x0 + inset, x1 - inset, color)
 
-    def rrect(self, x0, y0, x1, y1, r, color):
-        ya, yb = int(round(y0 * SS)), int(round(y1 * SS))
-        xa, xb = int(round(x0 * SS)), int(round(x1 * SS))
-        rs = r * SS
-        for y in range(ya, yb + 1):
-            inset = 0.0
-            if y < ya + rs:
-                dy = (ya + rs - y) / rs
-                inset = rs * (1.0 - math.sqrt(max(0.0, 1.0 - dy * dy)))
-            elif y > yb - rs:
-                dy = (y - (yb - rs)) / rs
-                inset = rs * (1.0 - math.sqrt(max(0.0, 1.0 - dy * dy)))
-            self._span(y, int(round(xa + inset)), int(round(xb - inset)), color)
+    def rounded_rect_outlined(self, x, y, w, h, radius, color,
+                                outline=OUTLINE, width=4):
+        self.rounded_rect(x - width, y - width, w + 2 * width, h + 2 * width,
+                          radius + width, outline)
+        self.rounded_rect(x, y, w, h, radius, color)
 
-    def rrect_o(self, x0, y0, x1, y1, r, fill, outline, width):
-        self.rrect(x0, y0, x1, y1, r, outline)
-        self.rrect(x0 + width, y0 + width, x1 - width, y1 - width,
-                   max(1, r - width), fill)
-
-    def polygon(self, pts, color):
-        sp = [(x * SS, y * SS) for (x, y) in pts]
-        ys = [p[1] for p in sp]
-        ya, yb = int(math.floor(min(ys))), int(math.ceil(max(ys)))
-        n = len(sp)
-        for y in range(ya, yb + 1):
-            yc = y + 0.5
+    def polygon(self, points, color):
+        pts = [(self._s(px), self._s(py)) for px, py in points]
+        ys = [p[1] for p in pts]
+        n = len(pts)
+        for yy in range(min(ys), max(ys) + 1):
             nodes = []
             for i in range(n):
-                x1, y1 = sp[i]
-                x2, y2 = sp[(i + 1) % n]
-                if (y1 <= yc < y2) or (y2 <= yc < y1):
-                    nodes.append(x1 + (yc - y1) * (x2 - x1) / (y2 - y1))
+                x_a, y_a = pts[i]
+                x_b, y_b = pts[(i + 1) % n]
+                if y_a == y_b:
+                    continue
+                lo, hi = min(y_a, y_b), max(y_a, y_b)
+                if lo <= yy < hi:
+                    nodes.append(x_a + (yy - y_a) * (x_b - x_a) / (y_b - y_a))
             nodes.sort()
             for i in range(0, len(nodes) - 1, 2):
-                self._span(y, int(round(nodes[i])), int(round(nodes[i + 1])), color)
+                self._span(yy, int(math.floor(nodes[i])),
+                           int(math.ceil(nodes[i + 1])), color)
 
-    def line(self, x0, y0, x1, y1, width, color):
-        dist = math.hypot(x1 - x0, y1 - y0)
-        steps = max(1, int(dist * SS / max(1.0, width * SS * 0.35)))
+    def polygon_outlined(self, points, color, outline=OUTLINE, width=4):
+        # Outline by stamping the edges, then filling the interior.
+        self.polygon(points, color)
+        n = len(points)
+        for i in range(n):
+            self.thick_line(points[i], points[(i + 1) % n], width, outline)
+        self.polygon(points, color)
+
+    def thick_line(self, start, end, width, color):
+        x0, y0 = start
+        x1, y1 = end
+        length = math.hypot(x1 - x0, y1 - y0)
+        steps = max(1, int(length * 2))
         r = width / 2.0
         for i in range(steps + 1):
             t = i / steps
-            self.circle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, color)
+            self.ellipse(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r, r, color)
 
-    def polyline(self, pts, width, color):
-        for i in range(len(pts) - 1):
-            self.line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1],
-                      width, color)
+    def polyline(self, points, width, color):
+        for i in range(len(points) - 1):
+            self.thick_line(points[i], points[i + 1], width, color)
 
-    def polygon_o(self, pts, fill, outline, width):
-        self.polygon(pts, fill)
-        ring = list(pts) + [pts[0]]
-        self.polyline(ring, width, outline)
-
-    def arc(self, cx, cy, rx, ry, a0, a1, width, color):
-        steps = 60
-        prev = None
+    def arc(self, cx, cy, rx, ry, start_deg, end_deg, width, color):
+        steps = max(8, int(abs(end_deg - start_deg) * 1.5))
+        pts = []
         for i in range(steps + 1):
-            a = math.radians(a0 + (a1 - a0) * i / steps)
-            p = (cx + rx * math.cos(a), cy + ry * math.sin(a))
-            if prev is not None:
-                self.line(prev[0], prev[1], p[0], p[1], width, color)
-            prev = p
+            ang = math.radians(start_deg + (end_deg - start_deg) * i / steps)
+            pts.append((cx + rx * math.cos(ang), cy + ry * math.sin(ang)))
+        self.polyline(pts, width, color)
 
-    def text(self, x, y, s, block, color):
-        cx = x
-        for ch in s:
-            glyph = _FONT.get(ch)
-            if glyph:
-                for gy, row in enumerate(glyph):
-                    for gx, cell in enumerate(row):
-                        if cell == "#":
-                            self.rect(cx + gx * block, y + gy * block,
-                                      cx + (gx + 1) * block - 1,
-                                      y + (gy + 1) * block - 1, color)
-            cx += 6 * block
-
-    def text_w(self, s, block):
-        return len(s) * 6 * block - block
+    # -- output ------------------------------------------------------------
 
     def downsample(self):
-        out = bytearray(OUT_W * OUT_H * 3)
-        src = self.px
-        w = self.w
-        for oy in range(OUT_H):
-            for ox in range(OUT_W):
-                r = g = b = 0
-                base = ((oy * SS) * w + ox * SS) * 3
-                for dy in range(SS):
-                    i = base + dy * w * 3
-                    for dx in range(SS):
-                        j = i + dx * 3
-                        r += src[j]
-                        g += src[j + 1]
-                        b += src[j + 2]
-                n = SS * SS
-                o = (oy * OUT_W + ox) * 3
-                out[o] = r // n
-                out[o + 1] = g // n
-                out[o + 2] = b // n
+        """Box-average the supersampled buffer down to logical size."""
+        ss = self.SS
+        out = bytearray(self.width * self.height * 3)
+        src = self.pixels
+        sw = self.sw
+        for y in range(self.height):
+            base_a = (y * ss) * sw * 3
+            base_b = (y * ss + 1) * sw * 3
+            dst = y * self.width * 3
+            for x in range(self.width):
+                i = x * ss * 3
+                o = dst + x * 3
+                for c in range(3):
+                    total = (src[base_a + i + c] + src[base_a + i + 3 + c]
+                             + src[base_b + i + c] + src[base_b + i + 3 + c])
+                    out[o + c] = total // 4
         return bytes(out)
 
 
-def _catmull(p0, p1, p2, p3, t):
-    t2, t3 = t * t, t * t * t
-    return (
-        0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t
-               + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2
-               + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t
-               + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2
-               + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-    )
-
-
-def draw_scene():
-    c = Canvas(WALL)
-
-    # --- Room: wall + desk -------------------------------------------
-    c.rect(0, 0, 1024, 580, WALL)
-    c.rect(0, 580, 1024, 1024, DESK)
-    c.rect(0, 572, 1024, 588, DESK_DARK)
-    c.ellipse(85, 35, 245, 215, WALL_SOFT)
-    c.ellipse(985, 430, 165, 130, WALL_DARK)
-
-    # --- Monitor with gibberish --------------------------------------
-    c.rrect(40, 22, 984, 424, 34, FRAME)
-    c.rrect_o(66, 48, 958, 398, 22, SCREEN, SCREEN_EDGE, 4)
-    for i, col in enumerate([(255, 92, 92), (255, 196, 86), (92, 220, 120)]):
-        c.circle(108 + i * 46, 84, 13, col)
-
-    # Big cat-typed gibberish: long home-row runs, readable at thumbnail.
-    c.text(104, 128, "asdfasdf", 12, MINT)
-    c.text(104, 232, "qwertyui", 12, PALE_YELLOW)
-    c.text(104, 332, "zxcvbnm,", 10, SKY)
-    c.rect(104, 384, 152, 398, MINT)
-    # paw print stomped on the screen (the real author signature)
-    for (px, py) in [(196, 366)]:
-        c.ellipse(px, py, 20, 15, MINT)
-        for (tx, ty) in [(-18, -16), (0, -21), (18, -16)]:
-            c.ellipse(px + tx, py + ty, 7, 9, MINT)
-
-    # caught-reaction exclamation, big, left of the cat
-    c.rect(112, 448, 162, 546, OUTLINE)
-    c.rect(120, 456, 154, 538, EXCLAIM)
-    c.rect(112, 562, 162, 606, OUTLINE)
-    c.rect(120, 570, 154, 598, EXCLAIM)
-
-    # --- Chunky keyboard ---------------------------------------------
-    c.rrect_o(26, 622, 998, 992, 30, KB_BASE, KB_EDGE, 6)
-
-    rows = [
-        (list("QWERTYUIOP"), 650),
-        (list("ASDFGHJKL;"), 736),
-        (list("ZXCVBNM,/"), 822),
-    ]
-    key_w, key_h, gap = 80, 64, 12
-    total_w = 10 * key_w + 9 * gap
-    start_x = (1024 - total_w) // 2
-    hot_keys = {"D"}
-    for letters, top in rows:
-        for i, ch in enumerate(letters):
-            x0 = start_x + i * (key_w + gap)
-            x1 = x0 + key_w
-            y0, y1 = top, top + key_h
-            hot = ch in hot_keys
-            c.rrect(x0, y0 + 6, x1, y1 + 6, 12, KEY_SHADOW)
-            c.rrect_o(x0, y0, x1, y1, 12,
-                      KEY_HOT if hot else KEY,
-                      KEY_HOT_EDGE if hot else KEY_EDGE, 3)
-            tw = c.text_w(ch, 6)
-            c.text(x0 + key_w / 2 - tw / 2, y0 + 11, ch, 6, INK)
-    # space row: side keys + glowing spacebar
-    c.rrect_o(start_x, 912, start_x + 164, 972, 12, KEY, KEY_EDGE, 3)
-    c.rrect_o(856, 912, 970, 972, 12, KEY, KEY_EDGE, 3)
-    c.rrect(256, 918, 768, 978, 12, KEY_SHADOW)
-    c.rrect_o(256, 912, 768, 972, 12, KEY_HOT, KEY_HOT_EDGE, 3)
-
-    # --- Tail: curls from behind the body onto the spacebar ----------
-    ctrl = [
-        (716, 700), (796, 736), (842, 800), (828, 870),
-        (752, 918), (620, 940), (480, 944), (366, 940),
-    ]
-    tail_xy = []
-    for i in range(len(ctrl) - 1):
-        p0 = ctrl[max(i - 1, 0)]
-        p1, p2 = ctrl[i], ctrl[i + 1]
-        p3 = ctrl[min(i + 2, len(ctrl) - 1)]
-        for step in range(14):
-            tail_xy.append(_catmull(p0, p1, p2, p3, step / 14))
-    tail_xy.append(ctrl[-1])
-    c.polyline(tail_xy, 58, OUTLINE)
-    c.polyline(tail_xy, 44, ORANGE)
-    for (x, y) in [(822, 812), (772, 894), (648, 932)]:
-        c.line(x, y - 16, x + 14, y + 16, 9, ORANGE_DARK)
-
-    # --- Body sitting ON the keyboard (bigger, closer) ---------------
-    c.ellipse_o(512, 722, 302, 176, ORANGE, OUTLINE, 7)
-    c.ellipse(512, 752, 162, 122, CREAM)
-    for (x0, y0, x1, y1) in [
-        (252, 628, 312, 646), (258, 706, 314, 722),
-        (714, 634, 766, 652), (300, 566, 348, 580),
-    ]:
-        c.line(x0, y0, x1, y1, 11, ORANGE_DARK)
-
-    # --- Planted paw pressing the glowing D key ----------------------
-    for (x0, y0, x1, y1) in [
-        (272, 706, 256, 682), (452, 706, 468, 682),
-        (266, 828, 248, 854), (362, 840, 362, 866), (458, 828, 476, 854),
-    ]:
-        c.line(x0, y0, x1, y1, 8, SPARK)
-    c.rrect(236, 744, 328, 808, 12, KEY_SHADOW)
-    c.rrect_o(236, 736, 328, 800, 12, KEY_HOT, KEY_HOT_EDGE, 4)
-    _dw = c.text_w("D", 6)
-    c.text(282 - _dw / 2, 747, "D", 6, INK)
-    # forearm reaching down so the paw visibly belongs to the cat
-    c.line(452, 688, 378, 780, 76, OUTLINE)
-    c.line(452, 688, 378, 780, 58, ORANGE)
-    c.ellipse_o(366, 788, 88, 47, ORANGE, OUTLINE, 6)
-    for tx in (326, 364, 402):
-        c.line(tx, 762, tx, 808, 6, OUTLINE)
-
-    # --- Raised shrug paw, high beside the head ("wasn't me") --------
-    c.line(658, 662, 822, 502, 98, OUTLINE)
-    c.line(658, 662, 822, 502, 78, ORANGE)
-    c.arc(840, 462, 122, 122, -72, 72, 9, SPARK)
-    c.arc(840, 462, 146, 146, -52, 52, 7, SPARK)
-    c.ellipse_o(840, 462, 90, 90, ORANGE, OUTLINE, 7)
-    c.ellipse_o(840, 476, 47, 37, PAD_PINK, OUTLINE, 4)
-    for (px, py) in [(800, 412), (840, 400), (880, 412)]:
-        c.ellipse_o(px, py, 14, 14, PAD_PINK, OUTLINE, 3)
-
-    # --- Head (bigger, close-up comedy beat) ---------------------------
-    c.polygon_o([(300, 368), (218, 262), (400, 296)], ORANGE, OUTLINE, 6)
-    c.polygon_o([(724, 368), (806, 262), (624, 296)], ORANGE, OUTLINE, 6)
-    c.polygon([(304, 346), (262, 286), (376, 308)], EAR_PINK)
-    c.polygon([(720, 346), (762, 286), (648, 308)], EAR_PINK)
-    c.ellipse_o(512, 488, 266, 219, ORANGE, OUTLINE, 7)
-    for sx in (448, 506, 564):
-        c.line(sx, 296, sx, 352, 13, ORANGE_DARK)
-    c.line(278, 508, 340, 524, 10, ORANGE_DARK)
-    c.line(746, 508, 684, 524, 10, ORANGE_DARK)
-
-    # brows raised high: pure innocence
-    c.arc(402, 402, 72, 48, 195, 345, 12, OUTLINE)
-    c.arc(622, 402, 72, 48, 195, 345, 12, OUTLINE)
-
-    # huge eyes glancing sideways, away from the crime scene
-    for cx in (400, 624):
-        c.ellipse_o(cx, 478, 77, 77, WHITE, OUTLINE, 6)
-        c.ellipse_o(cx - 16, 464, 44, 48, EYE_GREEN, OUTLINE, 4)
-        c.ellipse(cx - 18, 462, 22, 27, EYE_DARK)
-        c.ellipse(cx - 32, 438, 12, 13, WHITE)
-        c.ellipse(cx + 2, 474, 7, 7, WHITE)
-
-    # muzzle, nose, nervous wavy denial mouth
-    c.ellipse(512, 582, 124, 67, CREAM)
-    c.polygon_o([(484, 540), (540, 540), (512, 572)], NOSE_PINK, OUTLINE, 4)
-    c.polyline([(472, 612), (492, 600), (512, 612), (532, 600), (552, 612)],
-               8, MOUTH)
-
-    # whiskers
-    for (x0, y0, x1, y1) in [
-        (268, 522, 402, 544), (274, 568, 402, 566),
-        (756, 522, 622, 544), (750, 568, 622, 566),
-    ]:
-        c.line(x0, y0, x1, y1, 5, WHITE)
-
-    # sweat drops: caught!
-    c.polygon_o([(740, 344), (712, 406), (768, 406)], SWEAT, SWEAT_EDGE, 4)
-    c.ellipse_o(740, 420, 32, 26, SWEAT, SWEAT_EDGE, 4)
-    c.ellipse(729, 414, 9, 11, SWEAT_HI)
-    c.polygon_o([(266, 392), (246, 436), (286, 436)], SWEAT, SWEAT_EDGE, 4)
-    c.ellipse_o(266, 446, 22, 18, SWEAT, SWEAT_EDGE, 4)
-    c.ellipse(258, 442, 6, 7, SWEAT_HI)
-
-    # --- Tail tip pressing the spacebar (the twist, on top) ----------
-    c.ellipse_o(364, 940, 68, 28, ORANGE, OUTLINE, 6)
-    for tx in (340, 376):
-        c.line(tx, 926, tx, 954, 5, OUTLINE)
-    for (x0, y0, x1, y1) in [(300, 902, 288, 884), (428, 902, 440, 884)]:
-        c.line(x0, y0, x1, y1, 6, SPARK)
-
-    # --- Speech bubble: the denial, readable at thumbnail size --------
-    c.polygon_o([(652, 236), (736, 236), (618, 326)], WHITE, OUTLINE, 7)
-    c.rrect_o(556, 20, 1006, 244, 38, WHITE, OUTLINE, 8)
-    c.rect(652, 222, 736, 238, WHITE)
-    _l1 = "WASN'T"
-    _l2 = "ME!"
-    c.text(781 - c.text_w(_l1, 11) / 2, 42, _l1, 11, INK)
-    c.text(781 - c.text_w(_l2, 14) / 2, 128, _l2, 14, INK)
-
-    return c
-
-
-def encode_png(rgb):
+def encode_png(width, height, rgb):
+    """Encode raw RGB rows as a PNG byte string (filter 0 per row)."""
+    stride = width * 3
     raw = bytearray()
-    stride = OUT_W * 3
-    for y in range(OUT_H):
+    for y in range(height):
         raw.append(0)
         raw.extend(rgb[y * stride:(y + 1) * stride])
 
     def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data
-                + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF))
+        body = tag + data
+        return (struct.pack(">I", len(data)) + body
+                + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF))
 
-    ihdr = struct.pack(">IIBBBBB", OUT_W, OUT_H, 8, 2, 0, 0, 0)
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     return (b"\x89PNG\r\n\x1a\n"
             + chunk(b"IHDR", ihdr)
-            + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+            + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
             + chunk(b"IEND", b""))
+
+# --------------------------------------------------------------------------
+# 5x7 pixel font, encoded as seven 5-bit integers per glyph (bit 4 = left).
+# --------------------------------------------------------------------------
+
+GLYPHS = {
+    "A": (14, 17, 17, 31, 17, 17, 17),
+    "B": (30, 17, 17, 30, 17, 17, 30),
+    "C": (14, 17, 16, 16, 16, 17, 14),
+    "D": (30, 17, 17, 17, 17, 17, 30),
+    "E": (31, 16, 16, 30, 16, 16, 31),
+    "F": (31, 16, 16, 30, 16, 16, 16),
+    "G": (14, 17, 16, 23, 17, 17, 15),
+    "H": (17, 17, 17, 31, 17, 17, 17),
+    "I": (14, 4, 4, 4, 4, 4, 14),
+    "J": (7, 2, 2, 2, 2, 18, 12),
+    "K": (17, 18, 20, 24, 20, 18, 17),
+    "L": (16, 16, 16, 16, 16, 16, 31),
+    "M": (17, 27, 21, 21, 17, 17, 17),
+    "N": (17, 25, 21, 19, 17, 17, 17),
+    "O": (14, 17, 17, 17, 17, 17, 14),
+    "P": (30, 17, 17, 30, 16, 16, 16),
+    "Q": (14, 17, 17, 17, 21, 18, 13),
+    "R": (30, 17, 17, 30, 20, 18, 17),
+    "S": (15, 16, 16, 14, 1, 1, 30),
+    "T": (31, 4, 4, 4, 4, 4, 4),
+    "U": (17, 17, 17, 17, 17, 17, 14),
+    "V": (17, 17, 17, 17, 17, 10, 4),
+    "W": (17, 17, 17, 21, 21, 27, 17),
+    "X": (17, 10, 4, 4, 4, 10, 17),
+    "Y": (17, 10, 4, 4, 4, 4, 4),
+    "Z": (31, 1, 2, 4, 8, 16, 31),
+    "a": (0, 0, 14, 1, 15, 17, 15),
+    "b": (16, 16, 22, 25, 17, 17, 30),
+    "c": (0, 0, 14, 16, 16, 17, 14),
+    "d": (1, 1, 15, 17, 17, 17, 15),
+    "e": (0, 0, 14, 17, 31, 16, 14),
+    "f": (6, 8, 30, 8, 8, 8, 8),
+    "g": (0, 0, 15, 17, 15, 1, 14),
+    "h": (16, 16, 22, 25, 17, 17, 17),
+    "i": (4, 0, 12, 4, 4, 4, 14),
+    "j": (2, 0, 6, 2, 2, 18, 12),
+    "k": (16, 16, 18, 20, 24, 20, 18),
+    "l": (12, 4, 4, 4, 4, 4, 14),
+    "m": (0, 0, 26, 21, 21, 21, 21),
+    "n": (0, 0, 22, 25, 17, 17, 17),
+    "o": (0, 0, 14, 17, 17, 17, 14),
+    "p": (0, 0, 30, 17, 30, 16, 16),
+    "q": (0, 0, 15, 17, 17, 15, 1),
+    "r": (0, 0, 22, 25, 16, 16, 16),
+    "s": (0, 0, 15, 16, 14, 1, 30),
+    "t": (8, 8, 30, 8, 8, 9, 6),
+    "u": (0, 0, 17, 17, 17, 19, 13),
+    "v": (0, 0, 17, 17, 17, 10, 4),
+    "w": (0, 0, 17, 17, 21, 27, 17),
+    "x": (0, 0, 17, 10, 4, 10, 17),
+    "y": (0, 0, 17, 17, 15, 1, 14),
+    "z": (0, 0, 31, 2, 4, 8, 31),
+    "'": (4, 4, 8, 0, 0, 0, 0),
+    "!": (4, 4, 4, 4, 4, 0, 4),
+    ";": (0, 4, 0, 0, 4, 4, 8),
+    ",": (0, 0, 0, 0, 4, 4, 8),
+    ".": (0, 0, 0, 0, 0, 0, 4),
+    " ": (0, 0, 0, 0, 0, 0, 0),
+}
+
+
+def text_width(text, pixel):
+    if not text:
+        return 0
+    return len(text) * 6 * pixel - pixel
+
+
+def draw_text(canvas, text, x, y, pixel, color):
+    """Draw pixel-font text; (x, y) is the top-left of the first glyph."""
+    cursor = x
+    for ch in text:
+        rows = GLYPHS.get(ch, GLYPHS[" "])
+        for row_idx, bits in enumerate(rows):
+            for col in range(5):
+                if bits & (1 << (4 - col)):
+                    canvas.rect(cursor + col * pixel, y + row_idx * pixel,
+                                pixel, pixel, color)
+        cursor += 6 * pixel
+
+
+def draw_text_centered(canvas, text, cx, y, pixel, color):
+    draw_text(canvas, text, cx - text_width(text, pixel) / 2.0, y, pixel, color)
+
+# --------------------------------------------------------------------------
+# Scene elements
+# --------------------------------------------------------------------------
+
+
+def draw_room(canvas):
+    p = PALETTE
+    canvas.rect(0, 0, 1024, 580, p["wall"])
+    canvas.rect(0, 0, 1024, 70, p["wall_dark"])
+    canvas.rect(0, 580, 1024, 444, p["desk"])
+    canvas.rect(0, 580, 1024, 14, p["desk_dark"])
+    canvas.rect(0, 990, 1024, 34, p["desk_dark"])
+
+
+def draw_paw_print(canvas, cx, cy, scale, color):
+    canvas.ellipse(cx, cy + 10 * scale, 16 * scale, 12 * scale, color)
+    for dx, dy in ((-18, -6), (-7, -14), (7, -14), (18, -6)):
+        canvas.ellipse(cx + dx * scale, cy + dy * scale,
+                       6 * scale, 8 * scale, color)
+
+
+def draw_monitor(canvas):
+    p = PALETTE
+    canvas.rounded_rect_outlined(40, 38, 944, 392, 26, p["monitor_frame"],
+                                 outline=p["black"], width=4)
+    canvas.rounded_rect(66, 62, 892, 344, 16, p["screen"])
+    canvas.rounded_rect(66, 62, 892, 6, 3, p["screen_edge"])
+    canvas.rounded_rect(66, 400, 892, 6, 3, p["screen_edge"])
+    # window dots
+    for cx, key in ((108, "dot_red"), (152, "dot_yellow"), (196, "dot_green")):
+        canvas.ellipse(cx, 98, 14, 14, p[key])
+    # gibberish typed by the cat
+    draw_text(canvas, "asdfasdf", 96, 132, 9, p["mint"])
+    draw_text(canvas, "qwertyui", 96, 208, 9, p["screen_yellow"])
+    draw_text(canvas, "zxcv", 96, 322, 6, p["screen_cyan"])
+    draw_paw_print(canvas, 158, 378, 0.9, p["mint"])
+
+
+def draw_exclamation(canvas):
+    p = PALETTE
+    canvas.rect(108, 442, 50, 104, p["ink"])
+    canvas.rect(116, 450, 34, 88, p["glow"])
+    canvas.rect(108, 562, 50, 46, p["ink"])
+    canvas.rect(116, 570, 34, 30, p["glow"])
+
+
+KEY_ROWS = (
+    ("QWERTYUIOP", 634),
+    ("ASDFGHJKL;", 721),
+    ("ZXCVBNM,.", 808),
+)
+KEY_X0 = 52
+KEY_W = 80
+KEY_H = 72
+KEY_GAP = 9
+
+
+def key_position(row_idx, col_idx):
+    y = KEY_ROWS[row_idx][1]
+    return KEY_X0 + col_idx * (KEY_W + KEY_GAP), y
+
+
+def draw_key(canvas, x, y, w, h, label, glowing=False):
+    p = PALETTE
+    if glowing:
+        canvas.rounded_rect(x - 7, y - 7, w + 14, h + 14, 14, p["glow_soft"])
+    canvas.rounded_rect(x, y + 5, w, h, 11, p["key_shadow"])
+    canvas.rounded_rect(x, y, w, h, 11, p["glow"] if glowing else p["key"])
+    if label:
+        draw_text_centered(canvas, label, x + w / 2.0, y + h / 2.0 - 14, 4,
+                           p["key_text"])
+
+
+def draw_keyboard(canvas):
+    p = PALETTE
+    canvas.rounded_rect_outlined(26, 606, 972, 372, 26, p["keyboard"],
+                                 outline=p["keyboard_edge"], width=5)
+    for row_idx, (labels, y) in enumerate(KEY_ROWS):
+        for col_idx, label in enumerate(labels):
+            x, _ = key_position(row_idx, col_idx)
+            draw_key(canvas, x, y, KEY_W, KEY_H, label,
+                     glowing=(label == "D"))
+    # bottom row: two blanks and the glowing spacebar
+    draw_key(canvas, 52, 895, 150, 62, "")
+    canvas.rounded_rect(243, 888, 514, 76, 14, p["glow_soft"])
+    canvas.rounded_rect(250, 895, 500, 62, 11, p["glow"])
+    canvas.rounded_rect(250, 895, 500, 10, 5, p["glow_soft"])
+    draw_key(canvas, 822, 895, 150, 62, "")
+
+
+def _bezier(p0, p1, p2, steps=24):
+    pts = []
+    for i in range(steps + 1):
+        t = i / steps
+        u = 1.0 - t
+        pts.append((u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+                    u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]))
+    return pts
+
+
+def draw_tail(canvas):
+    p = PALETTE
+    # smooth curl: down the right side, then along the spacebar
+    path = (_bezier((772, 726), (862, 800), (836, 888))
+            + _bezier((836, 888), (800, 946), (640, 950))[1:]
+            + _bezier((640, 950), (520, 952), (448, 942))[1:])
+    canvas.polyline(path, 54, p["ink"])
+    canvas.polyline(path, 44, p["fur"])
+    # stripes along the tail
+    for x, y in ((832, 846), (788, 912), (684, 942), (556, 946)):
+        canvas.thick_line((x - 6, y - 14), (x + 8, y + 14), 8, p["fur_dark"])
+    # tail tip pressing the spacebar
+    canvas.ellipse_outlined(388, 934, 74, 33, p["fur"], width=4)
+    for dx in (-20, 4):
+        canvas.thick_line((388 + dx, 918), (388 + dx, 948), 5, p["ink"])
+    # spark lines where the tip presses
+    for sx, sy in ((312, 892), (388, 884), (464, 892)):
+        canvas.thick_line((sx, sy), (sx, sy - 18), 6, p["glow"])
+
+
+def draw_body(canvas):
+    p = PALETTE
+    canvas.ellipse_outlined(512, 738, 302, 192, p["fur"], width=5)
+    canvas.ellipse(512, 782, 168, 118, p["cream"])
+    # side stripes
+    for x, y, tilt in ((268, 700, -8), (292, 752, 6), (756, 700, 8),
+                       (732, 752, -6)):
+        canvas.thick_line((x - 20, y), (x + 20, y + tilt), 9, p["fur_dark"])
+
+
+def draw_sweat_drop(canvas, cx, cy, scale=1.0):
+    p = PALETTE
+    w = 26 * scale
+    canvas.polygon([(cx, cy - 46 * scale), (cx - w, cy + 12 * scale),
+                    (cx + w, cy + 12 * scale)], p["sweat_dark"])
+    canvas.ellipse(cx, cy + 14 * scale, w, 26 * scale, p["sweat_dark"])
+    canvas.polygon([(cx, cy - 38 * scale), (cx - w + 5, cy + 10 * scale),
+                    (cx + w - 5, cy + 10 * scale)], p["sweat"])
+    canvas.ellipse(cx, cy + 12 * scale, w - 5, 21 * scale, p["sweat"])
+    canvas.ellipse(cx - 7 * scale, cy + 10 * scale, 6 * scale, 9 * scale,
+                   p["white"])
+
+
+def draw_eye(canvas, cx, cy):
+    p = PALETTE
+    canvas.ellipse_outlined(cx, cy, 80, 84, p["white"], width=5)
+    # iris pushed up-left: the guilty side-glance
+    ix, iy = cx - 20, cy - 20
+    canvas.ellipse(ix, iy, 50, 50, p["eye_green_dark"])
+    canvas.ellipse(ix, iy, 44, 44, p["eye_green"])
+    canvas.ellipse(ix - 6, iy - 6, 25, 25, p["black"])
+    canvas.ellipse(ix - 14, iy - 16, 11, 11, p["white"])
+    canvas.ellipse(ix + 10, iy + 12, 6, 6, p["white"])
+
+
+def draw_head(canvas):
+    p = PALETTE
+    # ears first so the head overlaps their bases
+    left_ear = [(282, 372), (214, 260), (372, 292)]
+    right_ear = [(742, 372), (810, 260), (652, 292)]
+    canvas.polygon_outlined(left_ear, p["fur"], width=5)
+    canvas.polygon_outlined(right_ear, p["fur"], width=5)
+    canvas.polygon([(282, 350), (246, 290), (338, 306)], p["pink"])
+    canvas.polygon([(742, 350), (778, 290), (686, 306)], p["pink"])
+    # head
+    canvas.ellipse_outlined(512, 472, 268, 208, p["fur"], width=5)
+    # forehead stripes
+    for dx in (-46, 0, 46):
+        canvas.thick_line((512 + dx, 292), (512 + dx, 336), 11, p["fur_dark"])
+    # raised innocent brows
+    canvas.arc(408, 392, 62, 34, 195, 345, 11, p["ink"])
+    canvas.arc(616, 392, 62, 34, 195, 345, 11, p["ink"])
+    # eyes
+    draw_eye(canvas, 408, 478)
+    draw_eye(canvas, 616, 478)
+    # cheek stripes
+    for sx, sy in ((292, 540), (732, 540)):
+        canvas.thick_line((sx - 26, sy), (sx + 26, sy - 8), 8, p["fur_dark"])
+    # muzzle, nose, wavy worried mouth
+    canvas.ellipse(512, 580, 128, 68, p["cream"])
+    canvas.polygon_outlined([(488, 548), (536, 548), (512, 578)], p["pink"],
+                            width=3)
+    mouth = [(468, 606), (490, 592), (512, 606), (534, 592), (556, 606)]
+    canvas.polyline(mouth, 7, p["ink"])
+    # whiskers
+    for side in (-1, 1):
+        canvas.thick_line((512 + side * 92, 566), (512 + side * 238, 548),
+                          5, p["white"])
+        canvas.thick_line((512 + side * 96, 592), (512 + side * 232, 596),
+                          5, p["white"])
+    # sweat drops
+    draw_sweat_drop(canvas, 262, 436)
+    draw_sweat_drop(canvas, 746, 396, 1.15)
+
+
+def draw_raised_paw(canvas):
+    p = PALETTE
+    # arm from the body up to the raised paw
+    canvas.thick_line((700, 640), (812, 520), 66, p["ink"])
+    canvas.thick_line((700, 640), (812, 520), 54, p["fur"])
+    # paw with pink pads facing the viewer
+    canvas.ellipse_outlined(838, 452, 80, 80, p["fur"], width=5)
+    canvas.ellipse(838, 482, 42, 32, p["pink_soft"])
+    for dx, dy in ((-44, -34), (0, -46), (44, -34)):
+        canvas.ellipse(838 + dx, 452 + dy, 13, 13, p["pink_soft"])
+    # pad outlines
+    canvas.arc(838, 482, 42, 32, 0, 360, 4, p["ink"])
+    for dx, dy in ((-44, -34), (0, -46), (44, -34)):
+        canvas.arc(838 + dx, 452 + dy, 13, 13, 0, 360, 3, p["ink"])
+    # denial motion arcs
+    canvas.arc(838, 452, 108, 108, -55, 55, 7, p["glow"])
+    canvas.arc(838, 452, 132, 132, -55, 55, 7, p["glow"])
+
+
+def draw_planted_paw(canvas):
+    p = PALETTE
+    # the glowing D key stays visible in front of the belly fur
+    dx_key, dy_key = key_position(1, 2)
+    draw_key(canvas, dx_key, dy_key, KEY_W, KEY_H, "D", glowing=True)
+    # arm reaching down-left onto the D key (top tucks under the chin)
+    canvas.thick_line((452, 632), (360, 782), 62, p["ink"])
+    canvas.thick_line((452, 632), (360, 782), 50, p["fur"])
+    # paw planted over the right and bottom of the glowing D key
+    canvas.ellipse_outlined(358, 796, 80, 41, p["fur"], width=5)
+    for dx in (-30, 0, 30):
+        canvas.thick_line((358 + dx, 776), (358 + dx, 816), 5, p["ink"])
+    # spark lines around the pressed key
+    for sx, sy, ex, ey in ((238, 716, 222, 698), (310, 712, 310, 694),
+                           (268, 846, 256, 862), (348, 848, 348, 866)):
+        canvas.thick_line((sx, sy), (ex, ey), 6, p["glow"])
+
+
+def draw_bubble(canvas):
+    p = PALETTE
+    # tail pointing down-left at the cat's head
+    tail = [(688, 230), (610, 330), (774, 230)]
+    canvas.polygon(tail, p["ink"])
+    canvas.polygon([(698, 224), (630, 310), (758, 224)], p["bubble"])
+    canvas.rounded_rect_outlined(560, 22, 430, 216, 26, p["bubble"], width=5)
+    draw_text_centered(canvas, "WASN'T", 775, 48, 10, p["black"])
+    draw_text_centered(canvas, "ME!", 775, 138, 10, p["black"])
+
+
+def render():
+    canvas = Canvas(1024, 1024, PALETTE["wall"])
+    draw_room(canvas)
+    draw_monitor(canvas)
+    draw_exclamation(canvas)
+    draw_keyboard(canvas)
+    draw_body(canvas)
+    draw_tail(canvas)
+    draw_planted_paw(canvas)
+    draw_raised_paw(canvas)
+    draw_head(canvas)
+    draw_bubble(canvas)
+    return encode_png(1024, 1024, canvas.downsample())
+
+
+def pick_output_dir():
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_dir:
+        return env_dir
+    if os.path.isdir("/output"):
+        return "/output"
+    return os.path.join(os.getcwd(), "output")
 
 
 def main():
-    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if env_dir:
-        out_path = os.path.join(env_dir, "entry.png")
-    elif os.path.isdir("/output"):
-        out_path = "/output/entry.png"
-    else:
-        out_path = os.path.join(".", "output", "entry.png")
-    parent = os.path.dirname(out_path)
-    if parent:
-        os.makedirs(parent, exist_ok=True)
-    payload = encode_png(draw_scene().downsample())
-    with open(out_path, "wb") as handle:
-        handle.write(payload)
+    out_dir = pick_output_dir()
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "entry.png")
+    with open(out_path, "wb") as fh:
+        fh.write(render())
     try:
         os.chmod(out_path, 0o644)
     except OSError:
         pass
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
