@@ -564,6 +564,41 @@ def draw_bubble(canvas):
     draw_text_centered(canvas, "NOT ME!", 758, 70, 11, p["black"])
 
 
+def check_scene_landmarks(rgb):
+    """Second-pass guard: the joke's landmarks must be in the pixels.
+
+    Probes the downsampled raster at the places the composition
+    promises: bubble white top-right, screen teal behind the
+    gibberish, cat orange at the head, the D key's glow beside the
+    planted paw, and desk brown at the bottom edge. A future edit
+    that moves a beat, recolours a mass or crops the scene fails
+    here instead of shipping a picture whose denial no longer
+    reads.
+    """
+    def pixel(x, y):
+        i = (y * 1024 + x) * 3
+        return tuple(rgb[i:i + 3])
+
+    def near(actual, target, tol=40):
+        return all(abs(a - b) <= tol for a, b in zip(actual, target))
+
+    probes = [
+        ("bubble", pixel(758, 60), PALETTE["bubble"]),
+        ("screen", pixel(120, 380), PALETTE["screen"]),
+        ("cat head", pixel(512, 352), PALETTE["fur"]),
+        ("eye white", pixel(408, 520), PALETTE["white"]),
+        ("raised pad", pixel(830, 492), PALETTE["pink_soft"]),
+        ("D key glow", pixel(250, 740), PALETTE["glow"]),
+        ("spacebar glow", pixel(720, 915), PALETTE["glow"]),
+        ("desk", pixel(60, 1000), PALETTE["desk_dark"]),
+    ]
+    for name, actual, target in probes:
+        if not near(actual, target):
+            raise ValueError(
+                "landmark %s reads %s, expected near %s" % (name, actual, target)
+            )
+
+
 def render():
     """Paint back to front: room, screen, keys, cat, bubble."""
     canvas = Canvas(1024, 1024, PALETTE["wall"])
@@ -576,7 +611,9 @@ def render():
     draw_raised_paw(canvas)
     draw_head(canvas)
     draw_bubble(canvas)
-    return encode_png(1024, 1024, canvas.downsample())
+    rgb = canvas.downsample()
+    check_scene_landmarks(rgb)
+    return encode_png(1024, 1024, rgb)
 
 
 MAX_BYTES = 1_048_576  # sealed gate: at most 1 MiB, at most 1024x1024
