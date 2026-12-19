@@ -286,6 +286,7 @@ GLYPHS = {
     "'": (4, 4, 8, 0, 0, 0, 0),
     "!": (4, 4, 4, 4, 4, 0, 4),
     ";": (0, 4, 0, 0, 4, 4, 8),
+    "✓": (0, 0, 1, 2, 20, 8, 0),
     ",": (0, 0, 0, 0, 4, 4, 8),
     ".": (0, 0, 0, 0, 0, 0, 4),
     " ": (0, 0, 0, 0, 0, 0, 0),
@@ -346,18 +347,15 @@ def draw_monitor(canvas):
     for cx, key in ((108, "dot_red"), (152, "dot_yellow"), (196, "dot_green")):
         canvas.ellipse(cx, 98, 14, 14, p[key])
     # gibberish typed by the cat
-    draw_text(canvas, "asdfasdf", 96, 132, 9, p["mint"])
-    draw_text(canvas, "qwertyui", 96, 208, 9, p["screen_yellow"])
-    draw_text(canvas, "zxcv", 96, 322, 6, p["screen_cyan"])
-    draw_paw_print(canvas, 158, 378, 0.9, p["mint"])
-
-
-def draw_exclamation(canvas):
-    p = PALETTE
-    canvas.rect(108, 442, 50, 104, p["ink"])
-    canvas.rect(116, 450, 34, 88, p["glow"])
-    canvas.rect(108, 562, 50, 46, p["ink"])
-    canvas.rect(116, 570, 34, 30, p["glow"])
+    draw_text(canvas, "asdfasd", 96, 132, 9, p["mint"])
+    draw_text(canvas, "qwertyu", 96, 208, 9, p["screen_yellow"])
+    draw_text(canvas, "zxcv", 96, 296, 6, p["screen_cyan"])
+    draw_text(canvas, "jkl;", 812, 268, 6, p["pink_soft"])
+    draw_paw_print(canvas, 150, 376, 1.0, p["mint"])
+    # the twist: the gibberish was already sent
+    canvas.rounded_rect_outlined(800, 208, 150, 46, 10, p["screen"],
+                                 outline=p["glow"], width=4)
+    draw_text_centered(canvas, "SENT✓", 875, 214, 5, p["glow"])
 
 
 KEY_ROWS = (
@@ -460,44 +458,46 @@ def draw_sweat_drop(canvas, cx, cy, scale=1.0):
 def draw_eye(canvas, cx, cy):
     p = PALETTE
     canvas.ellipse_outlined(cx, cy, 80, 84, p["white"], width=5)
-    # iris pushed up-left: the guilty side-glance
-    ix, iy = cx - 20, cy - 20
+    # iris shoved hard up-left: the classic "who, me?" side-glance,
+    # looking away from the viewer and the evidence alike
+    ix, iy = cx - 27, cy - 15
     canvas.ellipse(ix, iy, 50, 50, p["eye_green_dark"])
     canvas.ellipse(ix, iy, 44, 44, p["eye_green"])
-    canvas.ellipse(ix - 6, iy - 6, 25, 25, p["black"])
-    canvas.ellipse(ix - 14, iy - 16, 11, 11, p["white"])
-    canvas.ellipse(ix + 10, iy + 12, 6, 6, p["white"])
+    canvas.ellipse(ix - 8, iy - 3, 25, 25, p["black"])
+    canvas.ellipse(ix - 16, iy - 13, 11, 11, p["white"])
+    canvas.ellipse(ix + 8, iy + 13, 6, 6, p["white"])
 
 
 def draw_head(canvas):
     p = PALETTE
-    # ears first so the head overlaps their bases
+    # ears first so the head overlaps their bases; the right ear is
+    # flattened back flat -- the unmistakable "caught" ear
     left_ear = [(282, 372), (214, 260), (372, 292)]
-    right_ear = [(742, 372), (810, 260), (652, 292)]
+    right_ear = [(742, 372), (846, 330), (668, 300)]
     canvas.polygon_outlined(left_ear, p["fur"], width=5)
     canvas.polygon_outlined(right_ear, p["fur"], width=5)
     canvas.polygon([(282, 350), (246, 290), (338, 306)], p["pink"])
-    canvas.polygon([(742, 350), (778, 290), (686, 306)], p["pink"])
+    canvas.polygon([(742, 352), (812, 330), (690, 312)], p["pink"])
     # head
     canvas.ellipse_outlined(512, 472, 268, 208, p["fur"], width=5)
     # forehead stripes
     for dx in (-46, 0, 46):
         canvas.thick_line((512 + dx, 292), (512 + dx, 336), 11, p["fur_dark"])
-    # raised innocent brows
-    canvas.arc(408, 392, 62, 34, 195, 345, 11, p["ink"])
-    canvas.arc(616, 392, 62, 34, 195, 345, 11, p["ink"])
+    # raised innocent brows, the right one hitched higher (overacting)
+    canvas.arc(408, 390, 62, 34, 198, 342, 11, p["ink"])
+    canvas.arc(616, 380, 62, 38, 195, 345, 11, p["ink"])
     # eyes
     draw_eye(canvas, 408, 478)
     draw_eye(canvas, 616, 478)
     # cheek stripes
     for sx, sy in ((292, 540), (732, 540)):
         canvas.thick_line((sx - 26, sy), (sx + 26, sy - 8), 8, p["fur_dark"])
-    # muzzle, nose, wavy worried mouth
+    # muzzle, nose, and a small round caught-in-the-act gasp
     canvas.ellipse(512, 580, 128, 68, p["cream"])
     canvas.polygon_outlined([(488, 548), (536, 548), (512, 578)], p["pink"],
                             width=3)
-    mouth = [(468, 606), (490, 592), (512, 606), (534, 592), (556, 606)]
-    canvas.polyline(mouth, 7, p["ink"])
+    canvas.ellipse_outlined(512, 612, 27, 21, (94, 32, 36), width=4)
+    canvas.ellipse(512, 622, 16, 9, p["pink"])
     # whiskers
     for side in (-1, 1):
         canvas.thick_line((512 + side * 92, 566), (512 + side * 238, 548),
@@ -505,27 +505,27 @@ def draw_head(canvas):
         canvas.thick_line((512 + side * 96, 592), (512 + side * 232, 596),
                           5, p["white"])
     # sweat drops
-    draw_sweat_drop(canvas, 262, 436)
-    draw_sweat_drop(canvas, 746, 396, 1.15)
+    draw_sweat_drop(canvas, 262, 436, 1.1)
+    draw_sweat_drop(canvas, 730, 430, 0.9)
 
 
 def draw_raised_paw(canvas):
     p = PALETTE
     # arm from the body up to the raised paw
-    canvas.thick_line((700, 640), (812, 520), 66, p["ink"])
-    canvas.thick_line((700, 640), (812, 520), 54, p["fur"])
-    # paw with pink pads facing the viewer
-    canvas.ellipse_outlined(838, 452, 80, 80, p["fur"], width=5)
-    canvas.ellipse(838, 482, 42, 32, p["pink_soft"])
-    for dx, dy in ((-44, -34), (0, -46), (44, -34)):
-        canvas.ellipse(838 + dx, 452 + dy, 13, 13, p["pink_soft"])
+    canvas.thick_line((700, 640), (806, 528), 66, p["ink"])
+    canvas.thick_line((700, 640), (806, 528), 54, p["fur"])
+    # paw with big pink pads facing the viewer: the universal "stop, not me"
+    canvas.ellipse_outlined(830, 460, 82, 82, p["fur"], width=5)
+    canvas.ellipse(830, 492, 46, 34, p["pink_soft"])
+    for dx, dy in ((-46, -36), (0, -50), (46, -36)):
+        canvas.ellipse(830 + dx, 460 + dy, 15, 15, p["pink_soft"])
     # pad outlines
-    canvas.arc(838, 482, 42, 32, 0, 360, 4, p["ink"])
-    for dx, dy in ((-44, -34), (0, -46), (44, -34)):
-        canvas.arc(838 + dx, 452 + dy, 13, 13, 0, 360, 3, p["ink"])
+    canvas.arc(830, 492, 46, 34, 0, 360, 4, p["ink"])
+    for dx, dy in ((-46, -36), (0, -50), (46, -36)):
+        canvas.arc(830 + dx, 460 + dy, 15, 15, 0, 360, 3, p["ink"])
     # denial motion arcs
-    canvas.arc(838, 452, 108, 108, -55, 55, 7, p["glow"])
-    canvas.arc(838, 452, 132, 132, -55, 55, 7, p["glow"])
+    canvas.arc(830, 460, 112, 112, -55, 55, 7, p["glow"])
+    canvas.arc(830, 460, 136, 136, -55, 55, 7, p["glow"])
 
 
 def draw_planted_paw(canvas):
@@ -536,10 +536,11 @@ def draw_planted_paw(canvas):
     # arm reaching down-left onto the D key (top tucks under the chin)
     canvas.thick_line((452, 632), (360, 782), 62, p["ink"])
     canvas.thick_line((452, 632), (360, 782), 50, p["fur"])
-    # paw planted over the right and bottom of the glowing D key
-    canvas.ellipse_outlined(358, 796, 80, 41, p["fur"], width=5)
-    for dx in (-30, 0, 30):
-        canvas.thick_line((358 + dx, 776), (358 + dx, 816), 5, p["ink"])
+    # paw planted over the right and bottom of the glowing D key,
+    # shifted right so the D itself stays fully readable
+    canvas.ellipse_outlined(368, 800, 78, 40, p["fur"], width=5)
+    for dx in (-28, 0, 28):
+        canvas.thick_line((368 + dx, 780), (368 + dx, 820), 5, p["ink"])
     # spark lines around the pressed key
     for sx, sy, ex, ey in ((238, 716, 222, 698), (310, 712, 310, 694),
                            (268, 846, 256, 862), (348, 848, 348, 866)):
@@ -549,19 +550,17 @@ def draw_planted_paw(canvas):
 def draw_bubble(canvas):
     p = PALETTE
     # tail pointing down-left at the cat's head
-    tail = [(688, 230), (610, 330), (774, 230)]
+    tail = [(700, 196), (612, 300), (790, 196)]
     canvas.polygon(tail, p["ink"])
-    canvas.polygon([(698, 224), (630, 310), (758, 224)], p["bubble"])
-    canvas.rounded_rect_outlined(560, 22, 430, 216, 26, p["bubble"], width=5)
-    draw_text_centered(canvas, "WASN'T", 775, 48, 10, p["black"])
-    draw_text_centered(canvas, "ME!", 775, 138, 10, p["black"])
+    canvas.polygon([(710, 190), (634, 282), (770, 190)], p["bubble"])
+    canvas.rounded_rect_outlined(512, 20, 492, 176, 26, p["bubble"], width=5)
+    draw_text_centered(canvas, "NOT ME!", 758, 70, 11, p["black"])
 
 
 def render():
     canvas = Canvas(1024, 1024, PALETTE["wall"])
     draw_room(canvas)
     draw_monitor(canvas)
-    draw_exclamation(canvas)
     draw_keyboard(canvas)
     draw_body(canvas)
     draw_tail(canvas)
@@ -572,25 +571,50 @@ def render():
     return encode_png(1024, 1024, canvas.downsample())
 
 
-def pick_output_dir():
+MAX_BYTES = 1_048_576  # sealed gate: at most 1 MiB, at most 1024x1024
+
+
+def validate_png(data):
+    """Second-pass check: whole PNG, 1024x1024, inside the size gate."""
+    if len(data) > MAX_BYTES:
+        raise ValueError("entry.png exceeds 1 MiB gate: %d bytes" % len(data))
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("entry.png is not a PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    if (width, height) != (1024, 1024):
+        raise ValueError("entry.png is %dx%d, expected 1024x1024"
+                         % (width, height))
+    if not data.endswith(b"IEND\xaeB`\x82"):
+        raise ValueError("entry.png is truncated (no IEND)")
+
+
+def candidate_output_dirs():
     env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
     if env_dir:
-        return env_dir
+        yield env_dir
     if os.path.isdir("/output"):
-        return "/output"
-    return os.path.join(os.getcwd(), "output")
+        yield "/output"
+    yield os.path.join(os.getcwd(), "output")
 
 
 def main():
-    out_dir = pick_output_dir()
-    os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, "entry.png")
-    with open(out_path, "wb") as fh:
-        fh.write(render())
-    try:
-        os.chmod(out_path, 0o644)
-    except OSError:
-        pass
+    data = render()
+    validate_png(data)
+    last_error = None
+    for out_dir in candidate_output_dirs():
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            out_path = os.path.join(out_dir, "entry.png")
+            with open(out_path, "wb") as fh:
+                fh.write(data)
+            try:
+                os.chmod(out_path, 0o644)
+            except OSError:
+                pass
+            return
+        except OSError as exc:  # unwritable dir: fall through to the next
+            last_error = exc
+    raise last_error
 
 
 if __name__ == "__main__":
